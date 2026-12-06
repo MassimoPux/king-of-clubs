@@ -1,0 +1,179 @@
+'use strict';
+// Rule tests. Run with: npm test
+const assert = require('assert');
+const { Game, RULES } = require('../game');
+
+let passed = 0;
+function test(name, fn) {
+  try { fn(); passed++; console.log('  ✓ ' + name); }
+  catch (e) { console.error('  ✗ ' + name + '\n    ' + e.message); process.exitCode = 1; }
+}
+
+// Builds a started game. spec = { red: [[name, points], ...], blue: [...] }
+function setup(spec, t0 = 1000) {
+  const g = new Game('1234', t0);
+  const host = g.createHost('Host', false).secret;
+  const s = {};
+  for (const team of ['red', 'blue']) {
+    for (const [name] of spec[team]) s[name] = g.addPlayer(name, team).secret;
+    const alloc = {};
+    for (const [name, pts] of spec[team]) alloc[pid(g, name)] = pts;
+    g.handle(s[spec[team][0][0]], { type: 'setAllocation', allocation: alloc }, t0);
+  }
+  g.handle(host, { type: 'start' }, t0);
+  return { g, s, host };
+}
+const pid = (g, name) => [...g.players.values()].find((p) => p.name === name).id;
+const P = (g, name) => g.players.get(pid(g, name));
+const code = (g, name) => P(g, name).code;
+const scan = (g, s, who, c, t) => g.handle(s[who], { type: 'scan', code: c }, t);
+
+console.log('King of Clubs rules');
+
+test('lobby splits 10,000 evenly and rejects bad splits', () => {
+  const g = new Game('1', 0);
+  g.createHost('H', false);
+  const a = g.addPlayer('A', 'red').secret;
+  g.addPlayer('B', 'red');
+  g.addPlayer('C', 'red');
+  const pts = g.teamPlayers('red').map((p) => p.points);
+  assert.deepStrictEqual(pts, [3334, 3333, 3333]);
+  const ids = g.teamPlayers('red').map((p) => p.id);
+  assert.throws(() => g.handle(a, { type: 'setAllocation', allocation: { [ids[0]]: 9850, [ids[1]]: 100, [ids[2]]: 50 } }), /at least 100/);
+  assert.throws(() => g.handle(a, { type: 'setAllocation', allocation: { [ids[0]]: 100, [ids[1]]: 100, [ids[2]]: 100 } }), /must be exactly/);
+  g.handle(a, { type: 'setAllocation', allocation: { [ids[0]]: 9800, [ids[1]]: 100, [ids[2]]: 100 } });
+  assert.strictEqual(P(g, 'A').points, 9800);
+});
+
+test('start needs players on both teams', () => {
+  const g = new Game('1', 0);
+  const h = g.createHost('H', false).secret;
+  g.addPlayer('A', 'red');
+  assert.throws(() => g.handle(h, { type: 'start' }), /Blue team needs/);
+});
+
+test('higher points wins 500 after the join window; both go inactive', () => {
+  const { g, s } = setup({ red: [['A', 6000], ['A2', 4000]], blue: [['B', 3000], ['B2', 7000]] });
+  scan(g, s, 'A', code(g, 'B'), 2000);
+  assert.ok(P(g, 'A').battleId);
+  g.tick(2000 + RULES.joinWindowMs - 1);
+  assert.ok(P(g, 'A').battleId, 'still open during join window');
+  g.tick(2000 + RULES.joinWindowMs);
+  assert.strictEqual(P(g, 'A').points, 6500);
+  assert.strictEqual(P(g, 'B').points, 2500);
+  assert.strictEqual(P(g, 'A').active, false);
+  assert.strictEqual(P(g, 'B').active, false);
+});
+
+test('tie: no points move', () => {
+  const { g, s } = setup({ red: [['A', 5000], ['A2', 5000]], blue: [['B', 5000], ['B2', 5000]] });
+  scan(g, s, 'A', code(g, 'B'), 2000);
+  g.handle(s.A, { type: 'resolveNow' }, 2100);
+  assert.strictEqual(P(g, 'A').points, 5000);
+  assert.strictEqual(P(g, 'B').points, 5000);
+  assert.strictEqual(P(g, 'A').active, false);
+});
+
+test('inactive players cannot battle or be battled; own base reactivates', () => {
+  const { g, s } = setup({ red: [['A', 6000], ['A2', 4000]], blue: [['B', 3000], ['B2', 7000]] });
+  scan(g, s, 'A', code(g, 'B'), 2000);
+  g.handle(s.A, { type: 'resolveNow' }, 2100);
+  assert.throws(() => scan(g, s, 'A', code(g, 'B2'), 2200), /You are inactive/);
+  assert.throws(() => scan(g, s, 'B2', code(g, 'A'), 2200), /A is inactive/);
+  scan(g, s, 'A', g.bases.red.code, 2300);
+  assert.strictEqual(P(g, 'A').active, true);
+});
+
+test('holding hands: points combine and 500 splits across winners and losers', () => {
+  const { g, s } = setup({ red: [['A', 3000], ['A2', 3000], ['A3', 4000]], blue: [['B', 5000], ['B2', 5000]] });
+  scan(g, s, 'A', code(g, 'B'), 2000);         // A 3000 vs B 5000
+  scan(g, s, 'A2', code(g, 'A'), 2500);        // A2 holds A's hand → 6000
+  scan(g, s, 'A3', code(g, 'A'), 2600);        // A3 joins → 10000
+  assert.throws(() => scan(g, s, 'B2', code(g, 'A'), 2700), /already in a battle/);
+  g.tick(2000 + RULES.joinWindowMs);
+  assert.deepStrictEqual(['A', 'A2', 'A3'].map((n) => P(g, n).points), [3167, 3167, 4166]);
+  assert.strictEqual(P(g, 'B').points, 4500);
+  assert.ok(['A', 'A2', 'A3', 'B'].every((n) => !P(g, n).active));
+  assert.strictEqual(P(g, 'B2').active, true);
+});
+
+test('losing side splits the 500 loss; anyone at 0 or below is eliminated', () => {
+  const { g, s } = setup({ red: [['A', 9800], ['A2', 200]], blue: [['B', 100], ['B2', 9900]] });
+  scan(g, s, 'B', code(g, 'A2'), 2000);        // B 100 vs A2 200
+  g.handle(s.B, { type: 'resolveNow' }, 2100);
+  assert.strictEqual(P(g, 'B').points, -400);
+  assert.strictEqual(P(g, 'B').eliminated, true);
+  assert.throws(() => scan(g, s, 'B', g.bases.blue.code, 2200), /eliminated/);
+  assert.strictEqual(g.teamTotal('blue'), 9900, 'eliminated points drop out of the team total');
+});
+
+test('enemy base gives 10,000 new points, with a short anti-double-scan cooldown', () => {
+  const { g, s } = setup({ red: [['A', 10000]], blue: [['B', 10000]] });
+  scan(g, s, 'A', g.bases.blue.code, 2000);
+  assert.strictEqual(P(g, 'A').points, 20000);
+  assert.strictEqual(P(g, 'B').points, 10000);
+  assert.throws(() => scan(g, s, 'A', g.bases.blue.code, 3000), /Wait/);
+  scan(g, s, 'A', g.bases.blue.code, 2000 + RULES.baseClaimCooldownMs);
+  assert.strictEqual(P(g, 'A').points, 30000);
+});
+
+test('base defence: holder beats anyone instantly and takes 10,000', () => {
+  const { g, s } = setup({ red: [['A', 100], ['A2', 9900]], blue: [['B', 9900], ['B2', 100]] });
+  const base = g.addBase('red').secret;
+  g.handle(base, { type: 'hold', playerId: pid(g, 'A') }, 2000);
+  scan(g, s, 'B', code(g, 'A'), 2500);
+  assert.strictEqual(P(g, 'A').points, 10100);
+  assert.strictEqual(P(g, 'B').points, -100);
+  assert.strictEqual(P(g, 'B').eliminated, true);
+  assert.strictEqual(P(g, 'A').active, true);
+  // releasing (or the device going quiet) ends the protection
+  g.handle(base, { type: 'release' }, 2600);
+  scan(g, s, 'A', code(g, 'B2'), 2700);
+  assert.ok(P(g, 'A').battleId, 'normal battle after release');
+  g.handle(base, { type: 'hold', playerId: pid(g, 'A2') }, 3000);
+  g.tick(3000 + RULES.holdTimeoutMs);
+  assert.strictEqual(g.bases.red.holder, null);
+});
+
+test('items: one use each, points go to the finder', () => {
+  const { g, s } = setup({ red: [['A', 10000]], blue: [['B', 10000]] });
+  const item = g.items[5];
+  scan(g, s, 'B', 'KOC:' + item.code.toLowerCase(), 2000);
+  assert.strictEqual(P(g, 'B').points, 13000);
+  assert.throws(() => scan(g, s, 'A', item.code, 2100), /already claimed/);
+});
+
+test('wiping out a team ends the game immediately', () => {
+  const { g, s } = setup({ red: [['A', 10000]], blue: [['B', 10000]] });
+  scan(g, s, 'A', g.items[0].code, 1500);     // A 10500 vs B 10000
+  // knock B down repeatedly
+  let t = 2000;
+  while (g.phase === 'running') {
+    P(g, 'A').active = true; P(g, 'B').active = true;
+    scan(g, s, 'A', code(g, 'B'), t);
+    g.handle(s.A, { type: 'resolveNow' }, t + 1);
+    t += 100;
+  }
+  assert.strictEqual(g.result.reason, 'elimination');
+  assert.strictEqual(g.result.winner, 'red');
+});
+
+test('timer end: most points wins', () => {
+  const { g, s } = setup({ red: [['A', 10000]], blue: [['B', 10000]] });
+  scan(g, s, 'B', g.items[0].code, 2000);
+  g.tick(g.endsAt);
+  assert.strictEqual(g.phase, 'over');
+  assert.strictEqual(g.result.winner, 'blue');
+  assert.deepStrictEqual(g.result.totals, { red: 10000, blue: 10500 });
+});
+
+test('players never see enemy points before the end', () => {
+  const { g, s } = setup({ red: [['A', 10000]], blue: [['B', 10000]] });
+  scan(g, s, 'A', code(g, 'B'), 2000);
+  const v = g.viewFor(s.A, 2100);
+  assert.strictEqual(v.enemies[0].points, undefined);
+  assert.strictEqual(v.battle.sides.blue.total, undefined);
+  assert.strictEqual(v.battle.sides.red.total, 10000);
+});
+
+console.log(`\n${passed} passed`);
