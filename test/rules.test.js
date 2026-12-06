@@ -107,12 +107,13 @@ test('losing side splits the 500 loss; anyone at 0 or below is eliminated', () =
   assert.strictEqual(g.teamTotal('blue'), 9900, 'eliminated points drop out of the team total');
 });
 
-test('raiding the enemy base gives 10,000 new points, with a short double-tap cooldown', () => {
+test('raiding the enemy base gives 10,000 new points, with a 30-second cooldown', () => {
   const { g, s } = setup({ red: [['A', 10000]], blue: [['B', 10000]] });
+  assert.strictEqual(RULES.baseClaimCooldownMs, 30000);
   g.handle(s.A, { type: 'raid' }, 2000);
   assert.strictEqual(P(g, 'A').points, 20000);
   assert.strictEqual(P(g, 'B').points, 10000);
-  assert.throws(() => g.handle(s.A, { type: 'raid' }, 3000), /Wait/);
+  assert.throws(() => g.handle(s.A, { type: 'raid' }, 20000), /Wait/);
   g.handle(s.A, { type: 'raid' }, 2000 + RULES.baseClaimCooldownMs);
   assert.strictEqual(P(g, 'A').points, 30000);
 });
@@ -174,6 +175,57 @@ test('players never see enemy points before the end', () => {
   assert.strictEqual(v.enemies[0].points, undefined);
   assert.strictEqual(v.battle.sides.blue.total, undefined);
   assert.strictEqual(v.battle.sides.red.total, 10000);
+});
+
+test('inactive players cannot raid or collect items', () => {
+  const { g, s } = setup({ red: [['A', 6000], ['A2', 4000]], blue: [['B', 5000], ['B2', 5000]] });
+  scan(g, s, 'A', code(g, 'B'), 2000);
+  g.handle(s.A, { type: 'resolveNow' }, 2100);
+  assert.throws(() => g.handle(s.A, { type: 'raid' }, 2200), /inactive/);
+  assert.throws(() => scan(g, s, 'A', g.items[0].code, 2200), /inactive/);
+  assert.strictEqual(g.items[0].foundBy, null, 'item is still there for someone else');
+  g.handle(s.A, { type: 'atBase' }, 2300);
+  scan(g, s, 'A', g.items[0].code, 2400);
+  assert.strictEqual(P(g, 'A').points, 7000);
+});
+
+test('players see both team totals but not enemy individual points', () => {
+  const { g, s } = setup({ red: [['A', 10000]], blue: [['B', 6000], ['B2', 4000]] });
+  const v = g.viewFor(s.A, 2000);
+  assert.deepStrictEqual(v.totals, { red: 10000, blue: 10000 });
+  assert.ok(v.enemies.every((p) => p.points === undefined));
+});
+
+test('host pause freezes the clock and battle countdowns', () => {
+  const { g, s, host } = setup({ red: [['A', 6000], ['A2', 4000]], blue: [['B', 5000], ['B2', 5000]] });
+  const endsAt = g.endsAt;
+  scan(g, s, 'A', code(g, 'B'), 2000);
+  g.handle(host, { type: 'pause' }, 3000);
+  assert.throws(() => g.handle(s.A2, { type: 'raid' }, 3100), /paused/);
+  g.tick(2000 + RULES.joinWindowMs + 60000);
+  assert.ok(P(g, 'A').battleId, 'battle does not resolve while paused');
+  assert.throws(() => g.handle(s.A, { type: 'pause' }, 4000), /Only the host/);
+  g.handle(host, { type: 'resume' }, 63000);
+  assert.strictEqual(g.endsAt, endsAt + 60000);
+  g.tick(2000 + RULES.joinWindowMs + 60000 - 1);
+  assert.ok(P(g, 'A').battleId, 'countdown resumes where it stopped');
+  g.tick(2000 + RULES.joinWindowMs + 60000);
+  assert.strictEqual(P(g, 'A').points, 6500);
+});
+
+test('pause requests auto-pause once more than half the remaining players ask', () => {
+  const { g, s, host } = setup({ red: [['A', 5000], ['A2', 5000]], blue: [['B', 5000], ['B2', 5000]] });
+  g.handle(s.A, { type: 'requestPause' }, 2000);
+  g.handle(s.A, { type: 'requestPause' }, 2100);         // withdrawn
+  assert.strictEqual(g.pauseVotes().count, 0);
+  g.handle(s.A, { type: 'requestPause' }, 2200);
+  g.handle(s.B, { type: 'requestPause' }, 2300);
+  assert.strictEqual(g.paused, false, '2 of 4 is not enough');
+  g.handle(s.B2, { type: 'requestPause' }, 2400);
+  assert.strictEqual(g.paused, true, '3 of 4 pauses');
+  assert.strictEqual(g.pauseVotes().count, 0, 'requests reset');
+  g.handle(host, { type: 'resume' }, 5000);
+  assert.strictEqual(g.paused, false);
 });
 
 console.log(`\n${passed} passed`);

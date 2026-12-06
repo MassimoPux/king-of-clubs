@@ -90,6 +90,8 @@ label { display: block; font-size: 13px; color: var(--muted); margin: 12px 0 6px
 .status.eliminated { border-color: #4a2023; }
 .status.eliminated .state, .status.eliminated .points { color: var(--red); }
 
+.paused { border: 2px solid var(--gold); }
+.paused h2 { color: var(--gold); }
 .battle { border: 2px solid var(--gold); background: #1f1a0b; animation: pulse 1s infinite alternate; }
 .battle h2 { color: var(--gold); }
 .battle .count { font: 800 40px/1 ui-monospace, monospace; color: var(--gold); text-align: center; }

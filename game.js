@@ -10,7 +10,7 @@ const RULES = {
   defenderSteal: 10000,     // a defender touching their own base takes this from the enemy side
   itemValues: [500, 1000, 1500, 2000, 2500, 3000],
   joinWindowMs: 8000,       // time for teammates to "hold hands" into a battle
-  baseClaimCooldownMs: 15000, // stops accidental double-taps of "Raided enemy base"
+  baseClaimCooldownMs: 30000, // stops accidental double-taps of "Raided enemy base"
   defaultMinutes: 30,
 };
 
@@ -57,6 +57,9 @@ class Game {
     this.startedAt = null;
     this.endsAt = null;
     this.result = null;
+    this.paused = false;
+    this.pausedAt = null;
+    this.pauseRequests = new Set();
     this.nextEventId = 1;
     this.touched = now;
   }
@@ -137,6 +140,7 @@ class Game {
     const host = () => { if (!this.isHost(sess)) fail('Only the host can do that.'); };
     const needPlayer = () => { if (!me) fail('Only players can do that.'); };
     const phase = (ph) => { if (this.phase !== ph) fail(ph === 'lobby' ? 'The game has already started.' : 'The game is not running.'); };
+    const live = () => { phase('running'); if (this.paused) fail('The game is paused.'); };
 
     switch (body.type) {
       case 'setTeam':
@@ -179,27 +183,76 @@ class Game {
         this.adjust(body.playerId, Number(body.delta) || 0, !!body.reactivate);
         return { broadcast: true };
       case 'scan':
-        needPlayer(); phase('running');
+        needPlayer(); live();
         return { broadcast: true, message: this.scan(me, body.code, now) };
       case 'resolveNow': {
-        needPlayer(); phase('running');
+        needPlayer(); live();
         const b = me.battleId && this.battles.get(me.battleId);
         if (!b) fail('You are not in a battle.');
         this.resolveBattle(b, now);
         return { broadcast: true };
       }
       case 'atBase':
-        needPlayer(); phase('running');
+        needPlayer(); live();
         return { broadcast: true, message: this.reactivate(me) };
       case 'raid':
-        needPlayer(); phase('running');
+        needPlayer(); live();
         return { broadcast: true, message: this.raid(me, now) };
       case 'onBase':
-        needPlayer(); phase('running');
+        needPlayer(); live();
         return { broadcast: true, message: this.claimBaseDefence(me, now) };
+      case 'pause':
+        host(); live();
+        this.pause(now, 'The host paused the game.');
+        return { broadcast: true };
+      case 'resume':
+        host(); phase('running');
+        if (!this.paused) return {};
+        this.resume(now);
+        return { broadcast: true };
+      case 'requestPause': {
+        needPlayer(); live();
+        if (me.eliminated) fail('You have been eliminated.');
+        if (this.pauseRequests.has(me.id)) {
+          this.pauseRequests.delete(me.id);
+          return { broadcast: true, message: 'Pause request withdrawn.' };
+        }
+        this.pauseRequests.add(me.id);
+        const { count, needed } = this.pauseVotes();
+        if (count >= needed) { this.pause(now, 'Paused: enough players asked for a pause.'); return { broadcast: true }; }
+        this.record(`${me.name} asked for a pause (${count}/${needed}).`);
+        return { broadcast: true, message: `Pause requested (${count}/${needed}).` };
+      }
       default:
         fail('Unknown action.');
     }
+  }
+
+  // Pause votes: more than half of the players still in the game.
+  pauseVotes() {
+    const alive = [...this.players.values()].filter((p) => !p.eliminated);
+    const count = alive.filter((p) => this.pauseRequests.has(p.id)).length;
+    return { count, needed: Math.floor(alive.length / 2) + 1 };
+  }
+
+  pause(now, why) {
+    this.paused = true;
+    this.pausedAt = now;
+    this.pauseRequests.clear();
+    this.record(why);
+    for (const p of this.players.values()) this.notify(p, why, 'alert');
+  }
+
+  // The clock and battle countdowns pick up exactly where they stopped.
+  resume(now) {
+    const gap = now - this.pausedAt;
+    this.endsAt += gap;
+    for (const b of this.battles.values()) b.resolveAt += gap;
+    this.paused = false;
+    this.pausedAt = null;
+    this.pauseRequests.clear();
+    this.record('Game resumed.');
+    for (const p of this.players.values()) this.notify(p, 'Game resumed. Go!', 'start');
   }
 
   setAllocation(team, alloc) {
@@ -293,6 +346,7 @@ class Game {
 
   raid(me, now) {
     if (me.eliminated) fail('You have been eliminated.');
+    if (!me.active) fail('You are inactive. Reactivate at your base before raiding.');
     const team = other(me.team);
     if (now - me.lastBaseClaim < RULES.baseClaimCooldownMs) {
       const s = Math.ceil((RULES.baseClaimCooldownMs - (now - me.lastBaseClaim)) / 1000);
@@ -308,6 +362,7 @@ class Game {
   }
 
   scanItem(me, item) {
+    if (!me.active) fail('You are inactive. Reactivate at your base before collecting items.');
     if (item.foundBy) fail('Someone has already claimed this item.');
     item.foundBy = me.id;
     me.points += item.value;
@@ -412,6 +467,8 @@ class Game {
 
   end(reason, now, winner) {
     if (this.phase === 'over') return;
+    this.paused = false;
+    this.pauseRequests.clear();
     for (const p of this.players.values()) p.battleId = null;
     this.battles.clear();
     const totals = { red: this.teamTotal('red'), blue: this.teamTotal('blue') };
@@ -424,7 +481,7 @@ class Game {
 
   // Called a few times a second by the server. Returns true if anything changed.
   tick(now = Date.now()) {
-    if (this.phase !== 'running') return false;
+    if (this.phase !== 'running' || this.paused) return false;
     let changed = false;
     for (const b of [...this.battles.values()]) {
       if (now >= b.resolveAt && this.phase === 'running') { this.resolveBattle(b, now); changed = true; }
@@ -478,6 +535,9 @@ class Game {
       teamNames: TEAM_NAMES, rules: { teamPoints: RULES.teamPoints, minPoints: RULES.minPoints, joinWindowMs: RULES.joinWindowMs },
       role: sess.kind, isHost: this.isHost(sess),
       result: this.result,
+      paused: this.paused, pausedAt: this.pausedAt,
+      pause: this.phase === 'running' ? this.pauseVotes() : null,
+      totals: { red: this.teamTotal('red'), blue: this.teamTotal('blue') },
     };
     if (over) {
       v.finalPlayers = [...this.players.values()].map((p) => this.publicPlayer(p, true));
@@ -493,12 +553,12 @@ class Game {
       v.teamTotal = this.teamTotal(me.team);
       v.enemies = this.teamPlayers(other(me.team)).map((p) => this.publicPlayer(p, false));
       v.events = me.events;
+      v.iRequestedPause = this.pauseRequests.has(me.id);
       const b = me.battleId && this.battles.get(me.battleId);
       if (b) v.battle = this.battleView(b, me.team);
     } else if (sess.kind === 'host') {
       v.players = [...this.players.values()].map((p) => this.publicPlayer(p, true));
       v.battles = [...this.battles.values()].map((b) => this.battleView(b, null));
-      v.totals = { red: this.teamTotal('red'), blue: this.teamTotal('blue') };
       v.log = this.log.slice(-40);
     }
     return v;

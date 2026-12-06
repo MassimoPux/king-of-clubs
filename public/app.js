@@ -260,13 +260,38 @@ function timerHtml(st) {
   return `<span class="timer" data-until="${st.endsAt}">--:--</span>`;
 }
 
+function totalsHtml(st) {
+  const mine = st.me?.team;
+  const cell = (t) => `<div class="${t}"><div class="muted small">${TEAM[t]}${t === mine ? ' (you)' : ''}</div><div class="n">${fmt(st.totals[t])}</div></div>`;
+  return `<div class="card totals">${cell('red')}${cell('blue')}</div>`;
+}
+
+function pausedBanner(st) {
+  if (!st.paused) return '';
+  return `<div class="card paused center">
+    <h2>⏸ Game paused</h2>
+    <p class="muted small">The clock and any battle countdowns are frozen.</p>
+    ${st.isHost ? '<button class="gold big" data-act="resume">Resume game</button>' : '<p>Waiting for the host to resume…</p>'}
+  </div>`;
+}
+
+function pauseControls(st) {
+  if (st.paused) return '';
+  if (st.isHost) return '<button class="ghost" data-act="pause">Pause game</button>';
+  if (st.me?.eliminated) return '';
+  const { count, needed } = st.pause;
+  return `<button class="ghost" data-act="requestPause">${st.iRequestedPause ? 'Cancel pause request' : 'Request pause'} · ${count}/${needed}</button>
+    <p class="muted small center">The game pauses when ${needed} players ask.</p>`;
+}
+
 function renderPlayerGame(app, st) {
   const me = st.me;
   const b = st.battle;
   const cls = (me.eliminated ? 'eliminated' : me.active ? 'active' : 'inactive') + (b ? ' battling' : '');
   const stateText = me.eliminated ? 'Eliminated' : b ? 'In battle' : me.active ? 'Active' : 'Inactive';
   const hint = me.eliminated ? 'You are out. Cheer your team on.'
-    : !me.active ? 'Run back and touch your base, then tap “Back at base”.'
+    : st.paused ? 'Hold position until the game resumes.'
+    : !me.active ? 'Your points are frozen. Run back, touch your base, then tap “Back at base”.'
     : b ? 'Keep contact. The battle settles when the countdown ends.'
     : 'Tag an enemy, then scan their code.';
   let battle = '';
@@ -283,7 +308,7 @@ function renderPlayerGame(app, st) {
         <div class="side ${other(me.team)}"><b>${theirs.names.map(esc).join(' + ')}</b><div class="pts">?</div></div>
       </div>
       <p class="small">Holding hands? Teammates scan <b>${esc(lead)}</b>'s code now to add their points.</p>
-      <div class="row">
+      <div class="row" ${st.paused ? 'hidden' : ''}>
         <button class="gold" data-act="onBase">I'm touching my base</button>
         <button class="ghost" data-act="resolve">Fight now</button>
       </div>
@@ -291,6 +316,8 @@ function renderPlayerGame(app, st) {
   }
   app.innerHTML = `
     <div class="topbar"><span class="chip ${me.team}">${TEAM[me.team]}</span>${timerHtml(st)}</div>
+    ${pausedBanner(st)}
+    ${totalsHtml(st)}
     <div class="card status ${cls}">
       <div class="name">${esc(me.name)}</div>
       <div class="points">${fmt(me.points)}</div>
@@ -298,13 +325,13 @@ function renderPlayerGame(app, st) {
       <p class="muted small">${hint}</p>
     </div>
     ${battle}
-    ${me.eliminated ? '' : `<div class="row">
+    ${me.eliminated || st.paused ? '' : `<div class="row">
       <button class="team big" data-act="scan">Scan</button>
       <button class="ghost big" data-act="mycode">My code</button>
     </div>
     <div class="row" style="margin-top:10px">
       ${!me.active && !b ? '<button class="gold" data-act="atBase">Back at base</button>' : ''}
-      <button class="ghost" data-act="raid">Raided enemy base</button>
+      ${me.active && !b ? '<button class="ghost" data-act="raid">Raided enemy base</button>' : ''}
     </div>`}
     <h3>${TEAM[me.team]} team · ${fmt(st.teamTotal)}</h3>
     <div class="card"><ul class="list">${st.team.map((p) => playerRow(p, { points: true })).join('')}</ul></div>
@@ -312,6 +339,8 @@ function renderPlayerGame(app, st) {
     <div class="card"><ul class="list">${st.enemies.map((p) => playerRow(p)).join('')}</ul></div>
     <h3>Feed</h3>
     <div class="feed">${(st.events || []).slice(-6).reverse().map((e) => `<div>${esc(e.text)}</div>`).join('') || '<div>Nothing yet.</div>'}</div>
+    <div class="spacer"></div>
+    ${pauseControls(st)}
     ${st.isHost ? `<h3>Host</h3>
       <div class="row"><button class="ghost" data-act="print">Print codes</button><button class="danger" data-act="end">End game</button></div>` : ''}`;
   tickTimers();
@@ -321,10 +350,10 @@ function renderHostGame(app, st) {
   const byTeam = (t) => st.players.filter((p) => p.team === t).sort((a, b) => b.points - a.points);
   app.innerHTML = `
     <div class="topbar"><span class="chip">Host</span>${timerHtml(st)}</div>
-    <div class="card totals">
-      <div class="red"><div class="muted small">Red</div><div class="n">${fmt(st.totals.red)}</div></div>
-      <div class="blue"><div class="muted small">Blue</div><div class="n">${fmt(st.totals.blue)}</div></div>
-    </div>
+    ${pausedBanner(st)}
+    ${totalsHtml(st)}
+    ${pauseControls(st)}
+    ${!st.paused && st.pause.count ? `<p class="muted small center">Pause requests: ${st.pause.count}/${st.pause.needed}</p>` : ''}
     ${st.battles.map((b) => `<div class="card battle">
       <div class="versus">
         <div class="side red"><b>${b.sides.red.names.map(esc).join(' + ')}</b><div class="pts">${fmt(b.sides.red.total)}</div></div>
@@ -514,6 +543,9 @@ const handlers = {
   },
   atBase: () => act('atBase'),
   raid: () => { if (confirm('Did you just touch the enemy base? (+10,000)')) act('raid'); },
+  pause: () => act('pause'),
+  resume: () => act('resume'),
+  requestPause: () => act('requestPause'),
   onBase: () => act('onBase'),
 };
 
@@ -529,7 +561,7 @@ document.addEventListener('click', (e) => {
 // ---------- timers & screen wake ----------
 
 function tickTimers() {
-  const t = now();
+  const t = S.state?.paused ? S.state.pausedAt : now();
   for (const el of document.querySelectorAll('[data-until]')) {
     const ms = Math.max(0, Number(el.dataset.until) - t);
     if ('secs' in el.dataset) { el.textContent = Math.ceil(ms / 1000) + 's'; continue; }

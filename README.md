@@ -20,7 +20,7 @@ A real-life team tag game inspired by the King of Clubs game in *Alice in Border
 
 **Bases (honour system)**
 - After a battle you're inactive. Run back, touch your base, and tap **Back at base** to reactivate.
-- Touch the **enemy** base and tap **Raided enemy base** for **+10,000** new points. You can do it again, with a 15-second wait so a double tap doesn't count twice.
+- Touch the **enemy** base and tap **Raided enemy base** for **+10,000** new points. You can do it again after 30 seconds.
 - **Guarding:** if you get into a battle while touching your own base, tap **I'm touching my base** during the countdown. You win instantly and take **10,000**, split across the enemies in that battle.
 
 **Items**
@@ -30,7 +30,11 @@ A real-life team tag game inspired by the King of Clubs game in *Alice in Border
 - When time runs out, the team with the most points wins. Eliminated players' points don't count.
 - If every player on a team is eliminated, the other team wins immediately.
 
-**Hidden info:** you can see your own team's points but never the enemy's, until the game ends.
+**Inactive players** can't battle, raid the enemy base or collect items. Their points are frozen until they reactivate.
+
+**Pausing:** the host can pause and resume at any time. Other players can tap **Request pause**, and once more than half of the players still in the game have asked, it pauses automatically. Only the host can resume. While paused, the clock and any battle countdowns freeze.
+
+**Hidden info:** everyone sees a live scoreboard of both team totals. Individual enemy points stay secret until the game ends.
 
 ## Running it
 
