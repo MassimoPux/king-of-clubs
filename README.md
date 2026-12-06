@@ -7,7 +7,7 @@ A real-life team tag game inspired by the King of Clubs game in *Alice in Border
 **Setup**
 - The host creates a game and shares the 4-digit code. Everyone joins at the site on their phone and picks Red or Blue.
 - Each team splits **10,000 points** among its players however it likes, with a minimum of **100** each. The other team can't see your split.
-- Put one phone or tablet at each base, set up as a **Base device**.
+- Pick a spot for each team's base (a tree, a pole, a bench).
 - The host prints the codes (**Print codes** in the lobby). Hide the six item codes around the play area. Player badges are optional but make tagging faster.
 - The host sets the timer (default 30 minutes) and presses **Start**.
 
@@ -16,11 +16,12 @@ A real-life team tag game inspired by the King of Clubs game in *Alice in Border
 - **Holding hands:** teammates who are holding hands scan the code of the teammate already in the battle. This adds their points to that side.
 - When the countdown ends (or someone taps **Fight now**), the side with more points takes **500**, split evenly across the winners and taken evenly from the losers. **In a tie, nothing happens.**
 - Anyone left at **0 or below is eliminated**.
-- Everyone in a battle becomes **inactive**, win or lose. An inactive player can't start a battle, and no one can battle them. Touch your base and scan its code to reactivate.
+- Everyone in a battle becomes **inactive**, win or lose. An inactive player can't start a battle, and no one can battle them.
 
-**Bases**
-- Scanning the **enemy** base gives you **+10,000** new points. You can do it again, with a 15-second wait so a double-scan doesn't count twice. Beyond that it's the honour system.
-- **Guarding:** on your own base device, choose your name and keep a finger on the pad. While you're holding it, you have infinite points. Any enemy who battles you loses automatically, and you take **10,000** from them. Let go and the protection ends straight away.
+**Bases (honour system)**
+- After a battle you're inactive. Run back, touch your base, and tap **Back at base** to reactivate.
+- Touch the **enemy** base and tap **Raided enemy base** for **+10,000** new points. You can do it again, with a 15-second wait so a double tap doesn't count twice.
+- **Guarding:** if you get into a battle while touching your own base, tap **I'm touching my base** during the countdown. You win instantly and take **10,000**, split across the enemies in that battle.
 
 **Items**
 - There are six one-use items worth 500, 1,000, 1,500, 2,000, 2,500 and 3,000 points. The first person to scan one gets its points.
@@ -58,5 +59,5 @@ Every number is in `RULES` at the top of `game.js`, including the steal amount, 
 
 - `game.js` — all the rules. It's pure logic, and the tests cover it.
 - `server.js` — the HTTP API, plus live updates sent to phones with Server-Sent Events.
-- `public/` — the phone app: the player, host dashboard and base device screens, the QR scanner and the print sheet.
+- `public/` — the phone app: the player and host dashboard screens, the QR scanner and the print sheet.
 - `test/` — the rule tests and the server test.

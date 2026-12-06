@@ -44,6 +44,7 @@ button, .btn {
 button:active { transform: scale(.98); }
 button.ghost { background: transparent; color: var(--text); border: 1px solid var(--line); }
 button.team { background: var(--team); color: #fff; }
+button.gold { background: var(--gold); color: #1a1400; }
 button.danger { background: transparent; color: var(--red); border: 1px solid #4a2023; }
 button.small { padding: 8px 10px; font-size: 13px; width: auto; }
 button.big { padding: 22px; font-size: 20px; }
@@ -88,7 +89,6 @@ label { display: block; font-size: 13px; color: var(--muted); margin: 12px 0 6px
 .status.inactive .state { color: var(--gold); }
 .status.eliminated { border-color: #4a2023; }
 .status.eliminated .state, .status.eliminated .points { color: var(--red); }
-.status.guarding { border-color: var(--gold); box-shadow: 0 0 30px #f5c54244; }
 
 .battle { border: 2px solid var(--gold); background: #1f1a0b; animation: pulse 1s infinite alternate; }
 .battle h2 { color: var(--gold); }
@@ -152,21 +152,6 @@ label { display: block; font-size: 13px; color: var(--muted); margin: 12px 0 6px
 .conn { position: fixed; right: 10px; bottom: calc(10px + env(safe-area-inset-bottom)); width: 10px; height: 10px; border-radius: 50%; background: var(--line); z-index: 30; }
 .conn.ok { background: var(--green); }
 .conn.bad { background: var(--red); }
-
-/* ---------- base device ---------- */
-.base-qr { background: #fff; border-radius: 16px; padding: 12px; max-width: 360px; margin: 10px auto; }
-.base-qr svg { display: block; width: 100%; height: auto; }
-.guards { display: flex; flex-wrap: wrap; gap: 8px; }
-.guards button { width: auto; flex: 1 1 40%; background: var(--card2); color: var(--text); border: 2px solid transparent; }
-.guards button.on { border-color: var(--gold); }
-.pad {
-  margin-top: 14px; height: 190px; border-radius: 20px; border: 3px dashed var(--line);
-  display: flex; align-items: center; justify-content: center; text-align: center; padding: 16px;
-  font-size: 20px; font-weight: 800; color: var(--muted);
-  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none;
-}
-.pad.ready { border-color: var(--gold); color: var(--gold); }
-.pad.held { border-style: solid; border-color: var(--gold); background: var(--gold); color: #1a1400; box-shadow: 0 0 60px #f5c54288; }
 
 /* ---------- print sheet ---------- */
 .print-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }

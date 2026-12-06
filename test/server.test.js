@@ -34,14 +34,12 @@ async function view(game, secret) {
     const host = await post('/api/create', { name: 'Host', plays: false });
     const a = await post('/api/join', { game: host.game, name: 'Arisu', team: 'red' });
     const b = await post('/api/join', { game: host.game, name: 'Usagi', team: 'blue' });
-    await post('/api/base', { game: host.game, team: 'red' });
     await assert.rejects(post('/api/join', { game: host.game, name: 'arisu' }), /taken/);
     await assert.rejects(post('/api/action', { game: host.game, secret: a.secret, type: 'start' }), /Only the host/);
     await post('/api/action', { game: host.game, secret: host.secret, type: 'start' });
 
     const hv = await view(host.game, host.secret);
     assert.strictEqual(hv.phase, 'running');
-    assert.strictEqual(hv.baseDevices.red, 1);
     const item = hv.host.items[0];
     const r = await post('/api/action', { game: host.game, secret: a.secret, type: 'scan', code: 'KOC:' + item.code });
     assert.match(r.message, /\+500/);
@@ -57,7 +55,7 @@ async function view(game, secret) {
     await post('/api/action', { game: host.game, secret: host.secret, type: 'end' });
     const end = await view(host.game, b.secret);
     assert.strictEqual(end.result.winner, 'red');
-    console.log('Server end-to-end: ✓ create, join, base, item, battle, hidden scores, end');
+    console.log('Server end-to-end: ✓ create, join, item, battle, hidden scores, end');
   } catch (e) {
     console.error('Server end-to-end: ✗', e);
     process.exitCode = 1;

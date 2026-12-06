@@ -93,12 +93,6 @@ async function api(req, res, route, query) {
     broadcast(game);
     return send(res, 200, { game: game.code, secret });
   }
-  if (route === '/api/base') {
-    const game = getGame(body.game);
-    const { secret } = game.addBase(body.team);
-    broadcast(game);
-    return send(res, 200, { game: game.code, secret });
-  }
   if (route === '/api/action') {
     const game = getGame(body.game);
     const out = game.handle(body.secret, body, now) || {};

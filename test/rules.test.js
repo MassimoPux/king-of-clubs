@@ -80,7 +80,7 @@ test('inactive players cannot battle or be battled; own base reactivates', () =>
   g.handle(s.A, { type: 'resolveNow' }, 2100);
   assert.throws(() => scan(g, s, 'A', code(g, 'B2'), 2200), /You are inactive/);
   assert.throws(() => scan(g, s, 'B2', code(g, 'A'), 2200), /A is inactive/);
-  scan(g, s, 'A', g.bases.red.code, 2300);
+  g.handle(s.A, { type: 'atBase' }, 2300);
   assert.strictEqual(P(g, 'A').active, true);
 });
 
@@ -103,36 +103,36 @@ test('losing side splits the 500 loss; anyone at 0 or below is eliminated', () =
   g.handle(s.B, { type: 'resolveNow' }, 2100);
   assert.strictEqual(P(g, 'B').points, -400);
   assert.strictEqual(P(g, 'B').eliminated, true);
-  assert.throws(() => scan(g, s, 'B', g.bases.blue.code, 2200), /eliminated/);
+  assert.throws(() => g.handle(s.B, { type: 'atBase' }, 2200), /eliminated/);
   assert.strictEqual(g.teamTotal('blue'), 9900, 'eliminated points drop out of the team total');
 });
 
-test('enemy base gives 10,000 new points, with a short anti-double-scan cooldown', () => {
+test('raiding the enemy base gives 10,000 new points, with a short double-tap cooldown', () => {
   const { g, s } = setup({ red: [['A', 10000]], blue: [['B', 10000]] });
-  scan(g, s, 'A', g.bases.blue.code, 2000);
+  g.handle(s.A, { type: 'raid' }, 2000);
   assert.strictEqual(P(g, 'A').points, 20000);
   assert.strictEqual(P(g, 'B').points, 10000);
-  assert.throws(() => scan(g, s, 'A', g.bases.blue.code, 3000), /Wait/);
-  scan(g, s, 'A', g.bases.blue.code, 2000 + RULES.baseClaimCooldownMs);
+  assert.throws(() => g.handle(s.A, { type: 'raid' }, 3000), /Wait/);
+  g.handle(s.A, { type: 'raid' }, 2000 + RULES.baseClaimCooldownMs);
   assert.strictEqual(P(g, 'A').points, 30000);
 });
 
-test('base defence: holder beats anyone instantly and takes 10,000', () => {
-  const { g, s } = setup({ red: [['A', 100], ['A2', 9900]], blue: [['B', 9900], ['B2', 100]] });
-  const base = g.addBase('red').secret;
-  g.handle(base, { type: 'hold', playerId: pid(g, 'A') }, 2000);
-  scan(g, s, 'B', code(g, 'A'), 2500);
+test('base defence: a battler on their own base wins and takes 10,000', () => {
+  const { g, s } = setup({ red: [['A', 100], ['A2', 9900]], blue: [['B', 5000], ['B2', 5000]] });
+  scan(g, s, 'B', code(g, 'A'), 2000);          // B attacks A, who is on base
+  scan(g, s, 'B2', code(g, 'B'), 2100);         // B2 holds B's hand
+  g.handle(s.A, { type: 'onBase' }, 2500);
   assert.strictEqual(P(g, 'A').points, 10100);
-  assert.strictEqual(P(g, 'B').points, -100);
-  assert.strictEqual(P(g, 'B').eliminated, true);
+  assert.deepStrictEqual([P(g, 'B').points, P(g, 'B2').points], [0, 0]);
+  assert.ok(P(g, 'B').eliminated && P(g, 'B2').eliminated);
   assert.strictEqual(P(g, 'A').active, true);
-  // releasing (or the device going quiet) ends the protection
-  g.handle(base, { type: 'release' }, 2600);
-  scan(g, s, 'A', code(g, 'B2'), 2700);
-  assert.ok(P(g, 'A').battleId, 'normal battle after release');
-  g.handle(base, { type: 'hold', playerId: pid(g, 'A2') }, 3000);
-  g.tick(3000 + RULES.holdTimeoutMs);
-  assert.strictEqual(g.bases.red.holder, null);
+  assert.strictEqual(g.result.reason, 'elimination');
+  assert.throws(() => g.handle(s.A2, { type: 'onBase' }), /not running/);
+});
+
+test('cannot claim base defence outside a battle', () => {
+  const { g, s } = setup({ red: [['A', 10000]], blue: [['B', 10000]] });
+  assert.throws(() => g.handle(s.A, { type: 'onBase' }, 2000), /not in a battle/);
 });
 
 test('items: one use each, points go to the finder', () => {

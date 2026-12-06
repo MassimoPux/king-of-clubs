@@ -9,7 +9,6 @@ const other = (t) => (t === 'red' ? 'blue' : 'red');
 
 const S = {
   sess: loadSess(), state: null, offset: 0, es: null, seenEvent: 0,
-  guard: null, holding: false, holdTimer: null, baseBuilt: false,
   scanner: null, scanBusy: false, pending: false, homeTab: 'join',
 };
 
@@ -39,7 +38,7 @@ async function act(type, extra = {}, quiet = false) {
     if (j.message && !quiet) toast(j.message, 'info');
     return j;
   } catch (e) {
-    if (!quiet || type !== 'hold') toast(e.message, 'error');
+    toast(e.message, 'error');
     return null;
   }
 }
@@ -117,16 +116,14 @@ function qrSvg(code) {
 function render() {
   const app = $('#app');
   const st = S.state;
-  document.body.dataset.team = st?.me?.team || st?.base?.team || '';
+  document.body.dataset.team = st?.me?.team || '';
 
   // Don't wipe out what someone is typing; render once they leave the field.
   const ae = document.activeElement;
   if (st && ae && ae.tagName === 'INPUT' && app.contains(ae)) { S.pending = true; return; }
 
-  if (!S.sess) { S.baseBuilt = false; return renderHome(app); }
-  if (!st) { S.baseBuilt = false; app.innerHTML = '<p class="center muted" style="padding-top:40vh">Connecting…</p>'; return; }
-  if (st.role === 'base') return renderBase(app, st);
-  S.baseBuilt = false;
+  if (!S.sess) return renderHome(app);
+  if (!st) { app.innerHTML = '<p class="center muted" style="padding-top:40vh">Connecting…</p>'; return; }
   if (st.phase === 'over') return renderResults(app, st);
   if (st.phase === 'lobby') return renderLobby(app, st);
   if (st.role === 'host') return renderHostGame(app, st);
@@ -149,7 +146,6 @@ function renderHome(app) {
     <div class="seg" style="margin-top:18px">
       <button data-act="tab" data-tab="join" class="${tab === 'join' ? 'on' : ''}">Join</button>
       <button data-act="tab" data-tab="host" class="${tab === 'host' ? 'on' : ''}">Host</button>
-      <button data-act="tab" data-tab="base" class="${tab === 'base' ? 'on' : ''}">Base device</button>
     </div>
 
     <form class="card" data-form="join" ${tab === 'join' ? '' : 'hidden'}>
@@ -171,16 +167,7 @@ function renderHome(app) {
       <div class="spacer"></div>
       <button>Create game</button>
     </form>
-
-    <form class="card" data-form="base" ${tab === 'base' ? '' : 'hidden'}>
-      <p class="muted small">Leave one phone or tablet at each team's base. Players scan it to reactivate or raid it, and guards hold it for infinite points.</p>
-      <label>Game code</label>
-      <input name="game" inputmode="numeric" maxlength="4" placeholder="1234" value="${esc(urlCode)}" required>
-      <label>This base belongs to</label>
-      <select name="team"><option value="red">Red team</option><option value="blue">Blue team</option></select>
-      <div class="spacer"></div>
-      <button>Set up base</button>
-    </form>`;
+`;
 }
 
 document.addEventListener('submit', async (e) => {
@@ -200,9 +187,6 @@ document.addEventListener('submit', async (e) => {
       if (plays && !String(f.name || '').trim()) throw new Error('Enter your name to play.');
       r = await post('/api/create', { name: f.name, plays });
       saveSess({ game: r.game, secret: r.secret, kind: plays ? 'player' : 'host' });
-    } else {
-      r = await post('/api/base', { game: f.game, team: f.team });
-      saveSess({ game: r.game, secret: r.secret, kind: 'base' });
     }
     history.replaceState(null, '', '/');
     connect();
@@ -239,7 +223,6 @@ function renderLobby(app, st) {
     return `<div class="card ${t}">
       <h2>${TEAM[t]} <span class="muted small">${list.length}</span></h2>
       <ul class="list">${list.map((p) => playerRow(p, { points: showPts, kick: st.isHost && p.id !== me?.id })).join('') || '<li class="muted small">No one yet</li>'}</ul>
-      <p class="muted small">Base device: ${st.baseDevices[t] ? '✓ connected' : '— not set up'}</p>
     </div>`;
   };
   app.innerHTML = `
@@ -263,7 +246,7 @@ function renderLobby(app, st) {
         <label>Game length (minutes)</label>
         <input id="minutes" type="number" inputmode="numeric" min="1" max="180" value="${st.minutes}">
         <div class="spacer"></div>
-        <button class="ghost" data-act="print">Print item, base & badge codes</button>
+        <button class="ghost" data-act="print">Print item & badge codes</button>
         <div class="spacer"></div>
         <button class="big" data-act="start">Start game</button>
       </div>` : `<p class="center muted" style="margin-top:20px">Waiting for the host to start…</p>`}
@@ -280,11 +263,10 @@ function timerHtml(st) {
 function renderPlayerGame(app, st) {
   const me = st.me;
   const b = st.battle;
-  const cls = (me.eliminated ? 'eliminated' : st.guarding ? 'guarding' : me.active ? 'active' : 'inactive') + (b ? ' battling' : '');
-  const stateText = me.eliminated ? 'Eliminated' : st.guarding ? '∞ Guarding base' : b ? 'In battle' : me.active ? 'Active' : 'Inactive';
+  const cls = (me.eliminated ? 'eliminated' : me.active ? 'active' : 'inactive') + (b ? ' battling' : '');
+  const stateText = me.eliminated ? 'Eliminated' : b ? 'In battle' : me.active ? 'Active' : 'Inactive';
   const hint = me.eliminated ? 'You are out. Cheer your team on.'
-    : !me.active ? 'Touch your base and scan its code to reactivate.'
-    : st.guarding ? 'You have infinite points while you hold the base.'
+    : !me.active ? 'Run back and touch your base, then tap “Back at base”.'
     : b ? 'Keep contact. The battle settles when the countdown ends.'
     : 'Tag an enemy, then scan their code.';
   let battle = '';
@@ -301,7 +283,10 @@ function renderPlayerGame(app, st) {
         <div class="side ${other(me.team)}"><b>${theirs.names.map(esc).join(' + ')}</b><div class="pts">?</div></div>
       </div>
       <p class="small">Holding hands? Teammates scan <b>${esc(lead)}</b>'s code now to add their points.</p>
-      <button class="ghost" data-act="resolve">Fight now</button>
+      <div class="row">
+        <button class="gold" data-act="onBase">I'm touching my base</button>
+        <button class="ghost" data-act="resolve">Fight now</button>
+      </div>
     </div>`;
   }
   app.innerHTML = `
@@ -316,6 +301,10 @@ function renderPlayerGame(app, st) {
     ${me.eliminated ? '' : `<div class="row">
       <button class="team big" data-act="scan">Scan</button>
       <button class="ghost big" data-act="mycode">My code</button>
+    </div>
+    <div class="row" style="margin-top:10px">
+      ${!me.active && !b ? '<button class="gold" data-act="atBase">Back at base</button>' : ''}
+      <button class="ghost" data-act="raid">Raided enemy base</button>
     </div>`}
     <h3>${TEAM[me.team]} team · ${fmt(st.teamTotal)}</h3>
     <div class="card"><ul class="list">${st.team.map((p) => playerRow(p, { points: true })).join('')}</ul></div>
@@ -333,8 +322,8 @@ function renderHostGame(app, st) {
   app.innerHTML = `
     <div class="topbar"><span class="chip">Host</span>${timerHtml(st)}</div>
     <div class="card totals">
-      <div class="red"><div class="muted small">Red</div><div class="n">${fmt(st.totals.red)}</div><div class="small muted">${st.guards.red ? '∞ ' + esc(st.guards.red) + ' guarding' : ''}</div></div>
-      <div class="blue"><div class="muted small">Blue</div><div class="n">${fmt(st.totals.blue)}</div><div class="small muted">${st.guards.blue ? '∞ ' + esc(st.guards.blue) + ' guarding' : ''}</div></div>
+      <div class="red"><div class="muted small">Red</div><div class="n">${fmt(st.totals.red)}</div></div>
+      <div class="blue"><div class="muted small">Blue</div><div class="n">${fmt(st.totals.blue)}</div></div>
     </div>
     ${st.battles.map((b) => `<div class="card battle">
       <div class="versus">
@@ -374,87 +363,6 @@ function renderResults(app, st) {
     <div class="card"><ul class="list">${st.items.map((i) => `<li><span>♣ ${fmt(i.value)}</span><span class="muted">${i.foundBy ? esc(i.foundBy) : 'never found'}</span></li>`).join('')}</ul></div>
     <button data-act="leave">New game</button>`;
 }
-
-// ---------- base device ----------
-
-function renderBase(app, st) {
-  if (!S.baseBuilt) {
-    S.baseBuilt = true;
-    app.innerHTML = `
-      <div class="topbar"><span class="chip ${st.base.team}">${TEAM[st.base.team]} base</span><span id="base-timer"></span></div>
-      <div class="base-qr">${qrSvg(st.base.code)}</div>
-      <div class="code-text">${esc(st.base.code)}</div>
-      <p class="center muted small">${TEAM[st.base.team]} players: scan to reactivate. Enemies: scan for +10,000.</p>
-      <div id="base-body"></div>
-      <h3>Who's guarding?</h3>
-      <div class="guards" id="guards"></div>
-      <div class="pad" id="pad">Choose a guard first</div>
-      <p class="center muted small">Keep a finger on the pad while you guard. Let go and the infinite points are gone.</p>
-      <div class="spacer"></div>
-      <button class="danger" data-act="leave">Remove this base device</button>`;
-    setupPad($('#pad'));
-  }
-  const body = $('#base-body');
-  if (st.phase === 'lobby') body.innerHTML = '<p class="center">Waiting for the game to start…</p>';
-  else if (st.phase === 'over') body.innerHTML = `<div class="card center"><h2>${st.result.winner ? TEAM[st.result.winner] + ' wins' : 'Draw'}</h2><p class="muted">Red ${fmt(st.result.totals.red)} · Blue ${fmt(st.result.totals.blue)}</p></div>`;
-  else body.innerHTML = '';
-  $('#base-timer').innerHTML = st.phase === 'running' ? timerHtml(st) : '';
-
-  const guards = st.team.filter((p) => !p.eliminated);
-  if (S.guard && !guards.some((p) => p.id === S.guard)) { S.guard = null; stopHold(); }
-  $('#guards').innerHTML = guards.map((p) => `<button data-act="guard" data-id="${p.id}" class="${S.guard === p.id ? 'on' : ''}">${esc(p.name)}</button>`).join('') || '<p class="muted small">No players left.</p>';
-  updatePad();
-  tickTimers();
-}
-
-function updatePad() {
-  const pad = $('#pad');
-  if (!pad || !S.state) return;
-  const st = S.state;
-  const g = st.team.find((p) => p.id === S.guard);
-  pad.classList.toggle('ready', !!g && st.phase === 'running' && !S.holding);
-  if (st.phase !== 'running') pad.textContent = 'Guarding opens when the game starts';
-  else if (!g) pad.textContent = 'Choose a guard first';
-  else if (S.holding) pad.textContent = st.base.holder ? `∞ ${st.base.holder} has infinite points` : '∞ Connecting…';
-  else pad.textContent = `Hold here to guard as ${g.name}`;
-}
-
-function setupPad(pad) {
-  pad.addEventListener('pointerdown', (e) => {
-    if (!S.guard || S.state?.phase !== 'running') return;
-    e.preventDefault();
-    try { pad.setPointerCapture(e.pointerId); } catch {}
-    startHold();
-  });
-  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEventListener(ev, stopHold);
-  pad.addEventListener('contextmenu', (e) => e.preventDefault());
-  pad.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
-}
-
-function startHold() {
-  if (S.holding) return;
-  S.holding = true;
-  $('#pad')?.classList.add('held');
-  updatePad();
-  navigator.vibrate?.(40);
-  const send = async () => {
-    const r = await act('hold', { playerId: S.guard }, true);
-    if (!r && S.holding) { toast('Could not reach the server. Guard not active.', 'error'); stopHold(); }
-  };
-  send();
-  S.holdTimer = setInterval(send, 1000);
-}
-
-function stopHold() {
-  if (!S.holding) return;
-  S.holding = false;
-  clearInterval(S.holdTimer);
-  $('#pad')?.classList.remove('held');
-  updatePad();
-  act('release', {}, true);
-}
-
-document.addEventListener('visibilitychange', () => { if (document.hidden) stopHold(); });
 
 // ---------- modals ----------
 
@@ -519,16 +427,12 @@ function openPrint() {
   openModal(`
     <div class="no-print">
       <h2>Printable codes</h2>
-      <p class="muted small">Print this page. Cut out the six items and hide them. Base codes are a backup if a base device dies. Badges let players wear their code instead of holding up a phone.</p>
+      <p class="muted small">Print this page. Cut out the six items and hide them. Badges let players wear their code instead of holding up a phone.</p>
       <div class="row"><button data-act="doPrint">Print</button><button class="ghost" data-act="closeModal">Close</button></div>
     </div>
     <div class="print-section">
       <h3>Items</h3>
       <div class="print-grid">${h.items.map((i) => card('♣ ' + fmt(i.value), i.code)).join('')}</div>
-    </div>
-    <div class="print-section">
-      <h3>Bases</h3>
-      <div class="print-grid">${h.bases.map((b) => card(TEAM[b.team] + ' base', b.code, 'big')).join('')}</div>
     </div>
     <div>
       <h3>Player badges</h3>
@@ -544,7 +448,7 @@ function openScanner() {
   ov.innerHTML = `<div class="sheet">
     <h2>Scan</h2>
     <div id="reader"></div>
-    <p class="muted small">Point at an enemy's code, a teammate in a battle, a base, or an item.</p>
+    <p class="muted small">Point at an enemy's code, a teammate in a battle, or an item.</p>
     <form id="manual" class="row"><input id="manual-code" placeholder="Or type a code" autocapitalize="characters" autocomplete="off"><button style="flex:0 0 auto;width:auto">Go</button></form>
     <div class="spacer"></div>
     <button class="ghost" data-act="closeScan">Cancel</button>
@@ -590,7 +494,6 @@ const handlers = {
   kick: (el) => { if (confirm('Remove this player?')) act('kick', { playerId: el.dataset.id }); },
   leave: async () => {
     if (S.state && S.state.phase !== 'over' && !confirm('Leave this game?')) return;
-    stopHold();
     if (S.state) await act('leave', {}, true);
     if (S.es) S.es.close();
     saveSess(null);
@@ -609,7 +512,9 @@ const handlers = {
     if (v === null) return;
     act('adjust', { playerId: el.dataset.id, delta: Number(v) || 0, reactivate: true });
   },
-  guard: (el) => { if (S.holding) return; S.guard = el.dataset.id; render(); },
+  atBase: () => act('atBase'),
+  raid: () => { if (confirm('Did you just touch the enemy base? (+10,000)')) act('raid'); },
+  onBase: () => act('onBase'),
 };
 
 document.addEventListener('click', (e) => {

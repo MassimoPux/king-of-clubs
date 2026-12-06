@@ -7,11 +7,10 @@ const RULES = {
   minPoints: 100,           // minimum points per player at the start
   battleSteal: 500,         // points the winner of a battle takes
   baseBonus: 10000,         // new points for touching the enemy base
-  defenderSteal: 10000,     // taken by a defender touching an enemy while holding their own base
+  defenderSteal: 10000,     // a defender touching their own base takes this from the enemy side
   itemValues: [500, 1000, 1500, 2000, 2500, 3000],
   joinWindowMs: 8000,       // time for teammates to "hold hands" into a battle
-  baseClaimCooldownMs: 15000, // stops accidental double-scans of the enemy base
-  holdTimeoutMs: 3000,      // base pad counts as released if the device stops checking in
+  baseClaimCooldownMs: 15000, // stops accidental double-taps of "Raided enemy base"
   defaultMinutes: 30,
 };
 
@@ -45,14 +44,8 @@ class Game {
     this.phase = 'lobby'; // lobby | running | over
     this.minutes = RULES.defaultMinutes;
     this.players = new Map();
-    this.sessions = new Map(); // secret -> { kind: 'player'|'host'|'base', id?, team? }
+    this.sessions = new Map(); // secret -> { kind: 'player'|'host', id? }
     this.codes = new Map();    // scannable code -> { kind, ... }
-    this.bases = {};
-    for (const t of TEAMS) {
-      const c = this.newCode('B');
-      this.bases[t] = { team: t, code: c, holder: null, holdUntil: 0, devices: 0 };
-      this.codes.set(c, { kind: 'base', team: t });
-    }
     this.items = RULES.itemValues.map((value, idx) => {
       const c = this.newCode('I');
       this.codes.set(c, { kind: 'item', idx });
@@ -111,14 +104,6 @@ class Game {
     return { secret, player };
   }
 
-  addBase(team) {
-    if (!TEAMS.includes(team)) fail('Pick a team for this base.');
-    const secret = newSecret();
-    this.sessions.set(secret, { kind: 'base', team });
-    this.bases[team].devices++;
-    return { secret };
-  }
-
   teamPlayers(team) { return [...this.players.values()].filter((p) => p.team === team); }
   teamSize(team) { return this.teamPlayers(team).length; }
 
@@ -175,7 +160,6 @@ class Game {
         this.removePlayer(body.playerId);
         return { broadcast: true };
       case 'leave':
-        if (sess.kind === 'base') this.bases[sess.team].devices = Math.max(0, this.bases[sess.team].devices - 1);
         if (me && this.phase === 'lobby') {
           const wasHost = me.id === this.hostId;
           this.removePlayer(me.id);
@@ -204,14 +188,15 @@ class Game {
         this.resolveBattle(b, now);
         return { broadcast: true };
       }
-      case 'hold':
-        if (sess.kind !== 'base') fail('Only a base device can do that.');
-        phase('running');
-        return { broadcast: this.hold(sess.team, body.playerId, now) };
-      case 'release':
-        if (sess.kind !== 'base') fail('Only a base device can do that.');
-        if (this.bases[sess.team].holder) { this.bases[sess.team].holder = null; return { broadcast: true }; }
-        return {};
+      case 'atBase':
+        needPlayer(); phase('running');
+        return { broadcast: true, message: this.reactivate(me) };
+      case 'raid':
+        needPlayer(); phase('running');
+        return { broadcast: true, message: this.raid(me, now) };
+      case 'onBase':
+        needPlayer(); phase('running');
+        return { broadcast: true, message: this.claimBaseDefence(me, now) };
       default:
         fail('Unknown action.');
     }
@@ -257,7 +242,6 @@ class Game {
     const target = this.codes.get(code);
     if (!target) fail('That code is not part of this game.');
     if (target.kind === 'player') return this.scanPlayer(me, this.players.get(target.id), now);
-    if (target.kind === 'base') return this.scanBase(me, target.team, now);
     if (target.kind === 'item') return this.scanItem(me, this.items[target.idx]);
     fail('Unknown code.');
   }
@@ -286,12 +270,6 @@ class Game {
     if (!me.active) fail('You are inactive. Touch your base to reactivate.');
     if (!them.active) fail(`${them.name} is inactive. You can't battle them.`);
 
-    const meDef = this.isHolding(me, now);
-    const themDef = this.isHolding(them, now);
-    if (meDef !== themDef) {
-      return this.resolveDefender(meDef ? me : them, meDef ? them : me);
-    }
-
     const id = randStr(8);
     const b = { id, sides: { red: [], blue: [] }, initiator: me.id, startedAt: now, resolveAt: now + RULES.joinWindowMs };
     b.sides[me.team].push(me.id);
@@ -304,13 +282,18 @@ class Game {
     return `Battle started with ${them.name}.`;
   }
 
-  scanBase(me, team, now) {
-    if (team === me.team) {
-      if (me.active) return 'You are already active.';
-      me.active = true;
-      this.record(`${me.name} reactivated at base.`);
-      return 'Reactivated. You can battle again.';
-    }
+  reactivate(me) {
+    if (me.eliminated) fail('You have been eliminated.');
+    if (me.battleId) fail('Finish your battle first.');
+    if (me.active) return 'You are already active.';
+    me.active = true;
+    this.record(`${me.name} reactivated at base.`);
+    return 'Reactivated. You can battle again.';
+  }
+
+  raid(me, now) {
+    if (me.eliminated) fail('You have been eliminated.');
+    const team = other(me.team);
     if (now - me.lastBaseClaim < RULES.baseClaimCooldownMs) {
       const s = Math.ceil((RULES.baseClaimCooldownMs - (now - me.lastBaseClaim)) / 1000);
       fail(`Already claimed. Wait ${s}s before claiming the base again.`);
@@ -373,35 +356,29 @@ class Game {
     this.checkWipe(now);
   }
 
-  isHolding(p, now) {
-    const base = this.bases[p.team];
-    return base.holder === p.id && base.holdUntil > now;
-  }
-
-  resolveDefender(def, att) {
-    att.points -= RULES.defenderSteal;
-    def.points += RULES.defenderSteal;
-    att.active = false;
-    def.active = true; // still touching base
-    if (att.points <= 0) att.eliminated = true;
-    this.notify(def, `Base defence! You took ${fmt(RULES.defenderSteal)} from ${att.name}.`, 'win');
-    this.notify(att, `${def.name} was holding their base. −${fmt(RULES.defenderSteal)}${att.eliminated ? '. You are eliminated.' : ''}`, att.eliminated ? 'eliminated' : 'loss');
-    this.record(`${def.name} defended their base against ${att.name} (${fmt(RULES.defenderSteal)}).`);
-    if (att.eliminated) this.record(`${att.name} was eliminated.`);
-    this.checkWipe(Date.now());
-    return `Base defence: ${def.name} beat ${att.name}.`;
-  }
-
-  hold(team, playerId, now) {
-    const p = this.players.get(playerId);
-    if (!p || p.team !== team) fail('Choose who is guarding first.');
-    if (p.eliminated) fail(`${p.name} has been eliminated.`);
-    const base = this.bases[team];
-    const changed = base.holder !== p.id || base.holdUntil <= now || !p.active;
-    base.holder = p.id;
-    base.holdUntil = now + RULES.holdTimeoutMs;
-    if (!p.active) { p.active = true; this.notify(p, 'Reactivated at base.', 'info'); }
-    return changed;
+  // Honour system: a player in a battle says they were touching their own base.
+  claimBaseDefence(me, now) {
+    const b = me.battleId && this.battles.get(me.battleId);
+    if (!b) fail('You are not in a battle.');
+    this.battles.delete(b.id);
+    const enemies = b.sides[other(me.team)].map((id) => this.players.get(id)).filter(Boolean);
+    const allies = b.sides[me.team].map((id) => this.players.get(id)).filter(Boolean);
+    for (const p of [...enemies, ...allies]) { p.battleId = null; p.active = false; }
+    me.active = true; // still touching base
+    me.points += RULES.defenderSteal;
+    const losses = split(RULES.defenderSteal, enemies.length);
+    const names = enemies.map((p) => p.name).join(' + ');
+    enemies.forEach((p, i) => {
+      p.points -= losses[i];
+      if (p.points <= 0) p.eliminated = true;
+      this.notify(p, `${me.name} was touching their base. −${fmt(losses[i])}${p.eliminated ? '. You are eliminated.' : ''}`, p.eliminated ? 'eliminated' : 'loss');
+    });
+    for (const p of allies) if (p !== me) this.notify(p, `${me.name} defended at base. The battle is over.`, 'win');
+    this.notify(me, `Base defence! You took ${fmt(RULES.defenderSteal)} from ${names}.`, 'win');
+    this.record(`${me.name} defended their base against ${names} (${fmt(RULES.defenderSteal)}).`);
+    for (const p of enemies) if (p.eliminated) this.record(`${p.name} was eliminated.`);
+    this.checkWipe(now);
+    return null;
   }
 
   // ---------- host tools, timer, end ----------
@@ -437,7 +414,6 @@ class Game {
     if (this.phase === 'over') return;
     for (const p of this.players.values()) p.battleId = null;
     this.battles.clear();
-    for (const t of TEAMS) this.bases[t].holder = null;
     const totals = { red: this.teamTotal('red'), blue: this.teamTotal('blue') };
     if (!winner) winner = totals.red === totals.blue ? null : totals.red > totals.blue ? 'red' : 'blue';
     this.phase = 'over';
@@ -452,10 +428,6 @@ class Game {
     let changed = false;
     for (const b of [...this.battles.values()]) {
       if (now >= b.resolveAt && this.phase === 'running') { this.resolveBattle(b, now); changed = true; }
-    }
-    for (const t of TEAMS) {
-      const base = this.bases[t];
-      if (base.holder && base.holdUntil <= now) { base.holder = null; changed = true; }
     }
     if (this.phase === 'running' && now >= this.endsAt) { this.end('time', now); changed = true; }
     return changed;
@@ -493,7 +465,6 @@ class Game {
   hostExtras() {
     return {
       items: this.items.map((i) => ({ value: i.value, code: i.code, found: !!i.foundBy, foundBy: i.foundBy && this.players.get(i.foundBy)?.name })),
-      bases: TEAMS.map((t) => ({ team: t, code: this.bases[t].code, devices: this.bases[t].devices })),
       badges: [...this.players.values()].map((p) => ({ name: p.name, team: p.team, code: p.code })),
     };
   }
@@ -507,7 +478,6 @@ class Game {
       teamNames: TEAM_NAMES, rules: { teamPoints: RULES.teamPoints, minPoints: RULES.minPoints, joinWindowMs: RULES.joinWindowMs },
       role: sess.kind, isHost: this.isHost(sess),
       result: this.result,
-      baseDevices: { red: this.bases.red.devices, blue: this.bases.blue.devices },
     };
     if (over) {
       v.finalPlayers = [...this.players.values()].map((p) => this.publicPlayer(p, true));
@@ -523,24 +493,12 @@ class Game {
       v.teamTotal = this.teamTotal(me.team);
       v.enemies = this.teamPlayers(other(me.team)).map((p) => this.publicPlayer(p, false));
       v.events = me.events;
-      v.guarding = this.isHolding(me, now);
       const b = me.battleId && this.battles.get(me.battleId);
       if (b) v.battle = this.battleView(b, me.team);
-    } else if (sess.kind === 'base') {
-      const base = this.bases[sess.team];
-      v.base = {
-        team: sess.team, code: base.code,
-        holder: base.holder && base.holdUntil > now ? this.players.get(base.holder)?.name : null,
-      };
-      v.team = this.teamPlayers(sess.team).map((p) => this.publicPlayer(p, false));
     } else if (sess.kind === 'host') {
       v.players = [...this.players.values()].map((p) => this.publicPlayer(p, true));
       v.battles = [...this.battles.values()].map((b) => this.battleView(b, null));
       v.totals = { red: this.teamTotal('red'), blue: this.teamTotal('blue') };
-      v.guards = Object.fromEntries(TEAMS.map((t) => {
-        const b = this.bases[t];
-        return [t, b.holder && b.holdUntil > now ? this.players.get(b.holder)?.name : null];
-      }));
       v.log = this.log.slice(-40);
     }
     return v;
