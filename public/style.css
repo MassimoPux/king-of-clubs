@@ -301,7 +301,7 @@ label.check { text-transform: none; letter-spacing: 0; font-weight: 500; }
 .news-changes .down { color: var(--laser); }
 .news-out { margin-top: 6px; font-size: 13px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--laser); }
 @keyframes newsIn { from { transform: translateY(-30px) scale(.96); opacity: 0; } }
-.sound-btn { padding: 6px 8px; font-size: 16px; line-height: 1; }
+
 
 .conn { position: fixed; right: 10px; bottom: calc(10px + env(safe-area-inset-bottom)); width: 8px; height: 8px; border-radius: 50%; background: var(--line); z-index: 30; }
 .conn.ok { background: #5d636c; }

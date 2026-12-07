@@ -9,21 +9,26 @@ const other = (t) => (t === 'orange' ? 'teal' : 'orange');
 // The club glyph, drawn as vector art (see the <symbol> in index.html).
 const club = (cls = '') => `<svg class="club ${cls}" viewBox="0 0 100 100" aria-hidden="true"><use href="#club"/></svg>`;
 
-// ---------- sound effects ----------
-// Synthesised with the Web Audio API: no audio files. Phones only allow sound after
-// the first tap, so the first tap anywhere unlocks it.
+// ---------- sound ----------
+// Everything is synthesised with the Web Audio API and the phone's own text-to-speech:
+// no audio files. The palette is inspired by the show's feel (dark electronic pulses,
+// cinematic low hits, clean PA chimes, a flat game announcer), not copied from it.
+// Phones only allow sound after the first tap, so the first tap anywhere unlocks it.
 const Sound = {
   ctx: null,
   master: null,
-  on: (() => { try { return localStorage.getItem('koc-sound') !== 'off'; } catch { return true; } })(),
   unlock() {
     if (!this.ctx) {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
       this.ctx = new AC();
+      // a gentle limiter so stacked hits don't distort on phone speakers
+      const comp = this.ctx.createDynamicsCompressor();
+      comp.threshold.value = -16; comp.ratio.value = 12; comp.knee.value = 4;
+      comp.attack.value = 0.002; comp.release.value = 0.2;
       this.master = this.ctx.createGain();
-      this.master.gain.value = 0.9;
-      this.master.connect(this.ctx.destination);
+      this.master.gain.value = 0.55;
+      this.master.connect(comp).connect(this.ctx.destination);
     }
     if (this.ctx.state === 'suspended') this.ctx.resume();
     if (!this.primed) { // iOS only unlocks after something actually plays inside a tap
@@ -33,13 +38,9 @@ const Sound = {
       b.start(0);
       this.primed = true;
     }
+    Voice.unlock();
   },
-  toggle() {
-    this.on = !this.on;
-    try { localStorage.setItem('koc-sound', this.on ? 'on' : 'off'); } catch {}
-    if (this.on) { this.unlock(); this.play('news-good'); }
-  },
-  // A single oscillator note, optionally sliding in pitch.
+  // One oscillator note, optionally sliding in pitch.
   tone(freq, dur, { type = 'sine', vol = 0.25, at = 0, to = null, attack = 0.005 } = {}) {
     const c = this.ctx, t = c.currentTime + at;
     const o = c.createOscillator(), g = c.createGain();
@@ -52,6 +53,28 @@ const Sound = {
     o.connect(g).connect(this.master);
     o.start(t);
     o.stop(t + dur + 0.05);
+  },
+  // A filtered stack of detuned saws: the low cinematic "braam" and dark synth pulses.
+  pad(freqs, dur, { vol = 0.3, at = 0, cut = 300, cutTo = 1600, q = 6, attack = 0.03 } = {}) {
+    const c = this.ctx, t = c.currentTime + at;
+    const f = c.createBiquadFilter(), g = c.createGain();
+    f.type = 'lowpass'; f.Q.value = q;
+    f.frequency.setValueAtTime(cut, t);
+    f.frequency.exponentialRampToValueAtTime(cutTo, t + Math.min(0.25, dur / 3));
+    f.frequency.exponentialRampToValueAtTime(Math.max(80, cut * 0.6), t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    f.connect(g).connect(this.master);
+    for (const fr of freqs) for (const det of [-9, 0, 9]) {
+      const o = c.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.value = fr;
+      o.detune.value = det;
+      o.connect(f);
+      o.start(t);
+      o.stop(t + dur + 0.05);
+    }
   },
   // Filtered white noise: crackle, whoosh, impact.
   noise(dur, { vol = 0.3, at = 0, freq = 1200, to = null, type = 'bandpass', q = 1 } = {}) {
@@ -69,59 +92,113 @@ const Sound = {
     src.connect(f).connect(g).connect(this.master);
     src.start(t);
   },
+  // Clean PA-style chime, like a station or venue announcement.
+  chime(notes, { gap = 0.22, vol = 0.22, at = 0, len = 0.9 } = {}) {
+    notes.forEach((f, i) => {
+      this.tone(f, len, { at: at + i * gap, vol });
+      this.tone(f * 2, len * 0.5, { at: at + i * gap, vol: vol * 0.25 });
+    });
+  },
   play(name) {
-    if (!this.on || !this.ctx || this.ctx.state !== 'running') return;
+    if (!this.ctx || this.ctx.state !== 'running') return;
     switch (name) {
-      case 'battle': // electric zap + two-tone alarm
-        this.noise(0.3, { freq: 3500, to: 600, q: 4, vol: 0.5 });
-        this.tone(140, 0.45, { type: 'sawtooth', to: 50, vol: 0.18 });
-        [0.32, 0.56].forEach((at) => { this.tone(988, 0.16, { type: 'square', at, vol: 0.12 }); this.tone(740, 0.16, { type: 'square', at: at + 0.12, vol: 0.12 }); });
+      case 'battle': // venue chime, then a dark electronic pulse with plasma crackle
+        this.chime([1319, 988], { gap: 0.14, vol: 0.18, len: 0.5 });
+        [0.32, 0.62, 0.92].forEach((at, i) => this.pad([55], 0.26, { at, vol: 0.32 + i * 0.06, cut: 180, cutTo: 900 + i * 300 }));
+        this.noise(0.22, { freq: 4200, to: 900, q: 5, vol: 0.3, at: 0.3 });
+        this.tone(110, 0.9, { type: 'square', to: 55, vol: 0.06, at: 0.32 });
         break;
       case 'whoosh':
-        this.noise(0.45, { freq: 300, to: 2400, q: 0.8, vol: 0.25 });
+        this.noise(0.5, { freq: 250, to: 2600, q: 0.7, vol: 0.28 });
+        this.tone(40, 0.6, { to: 70, vol: 0.25 });
         break;
-      case 'clash': // plasma crack + low impact
-        this.noise(0.18, { freq: 4000, to: 900, q: 3, vol: 0.55 });
-        this.noise(0.35, { type: 'lowpass', freq: 900, to: 120, vol: 0.6 });
-        this.tone(90, 0.45, { to: 38, vol: 0.5 });
-        this.tone(1400, 0.12, { type: 'sawtooth', to: 300, vol: 0.12, at: 0.02 });
+      case 'clash': // cinematic low hit with an electric crack on top
+        this.noise(0.16, { freq: 5000, to: 1200, q: 3, vol: 0.5 });
+        this.noise(0.5, { type: 'lowpass', freq: 1200, to: 90, vol: 0.6 });
+        this.pad([41, 82], 1.4, { vol: 0.42, cut: 160, cutTo: 1400, attack: 0.01 });
+        this.tone(70, 1.0, { to: 32, vol: 0.55 });
         break;
-      case 'win':
-        [523, 659, 784, 1047].forEach((f, i) => this.tone(f, 0.28, { type: 'triangle', at: i * 0.08, vol: 0.22 }));
+      case 'win': // bright rising chime
+        this.chime([784, 988, 1319], { gap: 0.11, vol: 0.2, len: 1.0 });
+        this.pad([196, 247, 294], 1.2, { vol: 0.08, cut: 600, cutTo: 2400, at: 0.2, attack: 0.2 });
         break;
-      case 'lose':
-        [392, 311, 233].forEach((f, i) => this.tone(f, 0.38, { type: 'triangle', at: i * 0.14, vol: 0.24 }));
-        this.tone(58, 0.6, { type: 'sawtooth', at: 0.3, vol: 0.12 });
+      case 'lose': // falling minor line over a low drone
+        [466, 392, 311].forEach((f, i) => this.tone(f, 0.55, { type: 'triangle', at: i * 0.16, vol: 0.2 }));
+        this.pad([46, 69], 1.6, { vol: 0.25, cut: 120, cutTo: 500, at: 0.25, attack: 0.15 });
         break;
       case 'tie':
-        this.tone(220, 0.18, { type: 'square', vol: 0.12 });
-        this.tone(220, 0.18, { type: 'square', at: 0.24, vol: 0.12 });
+        this.tone(233, 0.2, { type: 'square', vol: 0.22 });
+        this.tone(233, 0.2, { type: 'square', at: 0.26, vol: 0.22 });
+        this.pad([58], 0.7, { vol: 0.15, cut: 150, cutTo: 400, at: 0.1 });
         break;
       case 'laser': // the beam from the sky
-        this.tone(3200, 0.75, { type: 'sawtooth', to: 140, vol: 0.2 });
-        this.noise(0.25, { freq: 5000, to: 1500, q: 2, vol: 0.4 });
-        this.noise(0.6, { type: 'lowpass', freq: 600, to: 60, vol: 0.7, at: 0.2 });
-        this.tone(55, 0.9, { to: 30, vol: 0.6, at: 0.2 });
+        this.tone(3600, 0.8, { type: 'sawtooth', to: 120, vol: 0.18 });
+        this.tone(1800, 0.8, { type: 'square', to: 60, vol: 0.06 });
+        this.noise(0.25, { freq: 6000, to: 1500, q: 2, vol: 0.35 });
+        this.noise(0.8, { type: 'lowpass', freq: 700, to: 50, vol: 0.7, at: 0.22 });
+        this.pad([36, 54], 1.8, { vol: 0.4, cut: 120, cutTo: 700, at: 0.22, attack: 0.01 });
         break;
-      case 'start': // game start sting
-        this.tone(65, 1.0, { to: 45, vol: 0.5 });
-        this.noise(0.5, { type: 'lowpass', freq: 500, to: 80, vol: 0.4 });
-        [392, 523, 784].forEach((f, i) => this.tone(f, 0.5, { type: 'triangle', at: 0.9 + i * 0.07, vol: 0.18 }));
+      case 'start': // low hit, rising sweep, announcement chime
+        this.pad([41, 62], 2.0, { vol: 0.4, cut: 120, cutTo: 1800, attack: 0.02 });
+        this.noise(1.1, { freq: 200, to: 5000, q: 0.8, vol: 0.18 });
+        this.chime([659, 880, 1319], { at: 1.0, gap: 0.12, vol: 0.18 });
         break;
-      case 'news-good':
-        this.noise(0.12, { freq: 3000, q: 3, vol: 0.25 });
-        this.tone(784, 0.18, { type: 'square', at: 0.05, vol: 0.14 });
-        this.tone(1175, 0.3, { type: 'square', at: 0.2, vol: 0.14 });
+      case 'news-good': // two-tone chime, rising
+        this.noise(0.1, { freq: 3500, q: 4, vol: 0.2 });
+        this.chime([880, 1175], { gap: 0.2, vol: 0.5, len: 0.8 });
+        this.tone(440, 0.5, { type: 'triangle', vol: 0.25, at: 0.2 });
         break;
-      case 'news-bad':
-        this.noise(0.12, { freq: 3000, q: 3, vol: 0.25 });
-        this.tone(740, 0.18, { type: 'square', at: 0.05, vol: 0.14 });
-        this.tone(466, 0.34, { type: 'square', at: 0.2, vol: 0.14 });
+      case 'news-bad': // two-tone chime, falling, with a low pulse
+        this.noise(0.1, { freq: 3500, q: 4, vol: 0.2 });
+        this.chime([880, 622], { gap: 0.22, vol: 0.22, len: 0.8 });
+        this.pad([49], 0.6, { vol: 0.25, cut: 150, cutTo: 700, at: 0.2 });
+        break;
+      case 'end-clear':
+        this.pad([41, 62], 1.6, { vol: 0.35, cut: 150, cutTo: 1500 });
+        this.chime([659, 880, 1047, 1319], { at: 0.4, gap: 0.14, vol: 0.2, len: 1.4 });
+        break;
+      case 'end-over':
+        this.pad([36, 54], 2.2, { vol: 0.42, cut: 120, cutTo: 800, attack: 0.01 });
+        [392, 349, 311, 233].forEach((f, i) => this.tone(f, 0.7, { type: 'triangle', at: 0.3 + i * 0.2, vol: 0.18 }));
         break;
     }
   },
 };
-const soundBtn = () => `<button class="small ghost sound-btn" data-act="sound" aria-label="Sound">${Sound.on ? '🔊' : '🔇'}</button>`;
+
+// A flat, calm game announcer, using the phone's built-in voice. Japanese if the phone
+// has a Japanese voice (as the show's games are announced), otherwise English.
+const Voice = {
+  ready: false,
+  voice: null,
+  pick() {
+    const vs = window.speechSynthesis?.getVoices() || [];
+    this.voice = vs.find((v) => /^ja/i.test(v.lang)) || vs.find((v) => /^en/i.test(v.lang)) || null;
+  },
+  unlock() {
+    if (this.ready || !('speechSynthesis' in window)) return;
+    this.pick();
+    const u = new SpeechSynthesisUtterance(' '); // iOS needs a first utterance inside a tap
+    u.volume = 0;
+    speechSynthesis.speak(u);
+    this.ready = true;
+  },
+  say(ja, en, delay = 0) {
+    if (!this.ready) return;
+    setTimeout(() => {
+      this.pick();
+      const isJa = !!this.voice && /^ja/i.test(this.voice.lang);
+      const u = new SpeechSynthesisUtterance(isJa ? ja : en);
+      if (this.voice) u.voice = this.voice;
+      u.lang = isJa ? 'ja-JP' : 'en-US';
+      u.rate = isJa ? 0.95 : 0.85;
+      u.pitch = 1;
+      u.volume = 1;
+      speechSynthesis.cancel();
+      speechSynthesis.speak(u);
+    }, delay);
+  },
+};
+if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = () => Voice.pick();
 
 const S = {
   sess: loadSess(), state: null, offset: 0, es: null, seenEvent: 0,
@@ -189,13 +266,14 @@ function connect() {
     const prevPhase = S.state?.phase;
     S.state = st;
     if (!first && prevPhase === 'lobby' && st.phase === 'running') playReveal(st);
+    if (!first && prevPhase === 'running' && st.phase === 'over') playEnd(st);
     setConn(true);
     handleEvents(st, first);
     handleResult(st, first);
     handleNews(st, first);
     // Battle start sound for everyone in it (including hand-holders joining).
     const bid = st.battle?.id || null;
-    if (!first && bid && bid !== S.lastBattleId) { Sound.play('battle'); }
+    if (!first && bid && bid !== S.lastBattleId) { Sound.play('battle'); Voice.say('バトル', 'Battle', 1150); }
     S.lastBattleId = bid;
     render();
   };
@@ -358,7 +436,7 @@ function renderLobby(app, st) {
     </div>`;
   };
   app.innerHTML = `
-    <div class="topbar"><span class="chip ${me ? me.team : ''}">${me ? TEAM[me.team] + ' team' : 'Host'}</span><span class="row" style="flex:0 0 auto"><span class="muted small">Lobby</span>${soundBtn()}</span></div>
+    <div class="topbar"><span class="chip ${me ? me.team : ''}">${me ? TEAM[me.team] + ' team' : 'Host'}</span><span class="muted small">Lobby</span></div>
     <div class="card center">
       <p class="muted small">Game code</p>
       <div class="gamecode">${esc(st.game)}</div>
@@ -471,7 +549,7 @@ function renderPlayerGame(app, st) {
     </div>`;
   }
   app.innerHTML = `
-    <div class="topbar"><span class="chip ${me.team}">${TEAM[me.team]}</span><span class="row" style="flex:0 0 auto">${soundBtn()}${timerHtml(st)}</span></div>
+    <div class="topbar"><span class="chip ${me.team}">${TEAM[me.team]}</span>${timerHtml(st)}</div>
     ${pausedBanner(st)}
     ${totalsHtml(st)}
     <div class="band ${cls}">
@@ -794,6 +872,17 @@ function playLaser(el, mine) {
     <div class="gameover"><h1>Game over</h1><p>${fmt(mine.delta)} · eliminated</p></div>`);
   buzz('eliminated');
   Sound.play('laser');
+  Voice.say('ゲームオーバー', 'Game over', 900);
+}
+
+// End of the game: the announcer calls it for your team.
+function playEnd(st) {
+  const r = st.result, mine = st.me?.team;
+  if (!r) return;
+  if (!r.winner) { Sound.play('end-clear'); Voice.say('ゲームセット', 'Game set', 500); return; }
+  const won = !mine || r.winner === mine;
+  Sound.play(won ? 'end-clear' : 'end-over');
+  Voice.say(won ? 'ゲームクリア' : 'ゲームオーバー', won ? 'Game clear' : 'Game over', 500);
 }
 
 // ---------- K♣ reveal when the game starts ----------
@@ -817,6 +906,7 @@ function playReveal(st) {
   requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('in')));
   buzz('start');
   Sound.play('start');
+  Voice.say('ゲームスタート', 'Game start', 1100);
   S.revealTimer = setTimeout(closeReveal, 3600);
 }
 
@@ -903,7 +993,6 @@ const handlers = {
   forceResolve: (el) => act('forceResolve', { battleId: el.dataset.id }),
   closeFx: closeFx,
   closeReveal: closeReveal,
-  sound: (el) => { Sound.toggle(); el.textContent = Sound.on ? '🔊' : '🔇'; },
   closeNews: (el) => el.remove(),
   end: () => { if (confirm('End the game now? Scores are final.')) act('end'); },
   adjust: (el) => {

@@ -353,4 +353,17 @@ test('bystanders get news of other battles: team changes only, no enemy points',
   assert.strictEqual(g.viewFor(s.A).news.length, 0, 'fighters get the animation instead');
 });
 
+test('bystander news covers hand-holding battles: everyone named, every teammate change', () => {
+  const { g, s } = setup({ orange: [['A', 3000], ['A2', 3000], ['A3', 4000]], teal: [['B', 5000], ['B2', 5000]] });
+  scan(g, s, 'A', code(g, 'B'), 2000);
+  scan(g, s, 'A2', code(g, 'A'), 2100);         // A2 holds A's hand
+  readyAll(g, s, 'A', 2200);                    // 6000 vs 5000: orange wins
+  const n = g.viewFor(s.A3).news[0];            // A3 watched from elsewhere
+  assert.strictEqual(n.sides.orange.lead, 'A');
+  assert.deepStrictEqual(n.sides.orange.hands, ['A2']);
+  assert.deepStrictEqual(n.mine.map((c) => [c.name, c.delta]), [['A', 250], ['A2', 250]]);
+  const e = g.viewFor(s.B2).news[0];            // enemy bystander
+  assert.deepStrictEqual(e.mine.map((c) => [c.name, c.delta]), [['B', -500]]);
+});
+
 console.log(`\n${passed} passed`);
