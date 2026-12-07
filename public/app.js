@@ -9,6 +9,120 @@ const other = (t) => (t === 'orange' ? 'teal' : 'orange');
 // The club glyph, drawn as vector art (see the <symbol> in index.html).
 const club = (cls = '') => `<svg class="club ${cls}" viewBox="0 0 100 100" aria-hidden="true"><use href="#club"/></svg>`;
 
+// ---------- sound effects ----------
+// Synthesised with the Web Audio API: no audio files. Phones only allow sound after
+// the first tap, so the first tap anywhere unlocks it.
+const Sound = {
+  ctx: null,
+  master: null,
+  on: (() => { try { return localStorage.getItem('koc-sound') !== 'off'; } catch { return true; } })(),
+  unlock() {
+    if (!this.ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      this.ctx = new AC();
+      this.master = this.ctx.createGain();
+      this.master.gain.value = 0.9;
+      this.master.connect(this.ctx.destination);
+    }
+    if (this.ctx.state === 'suspended') this.ctx.resume();
+    if (!this.primed) { // iOS only unlocks after something actually plays inside a tap
+      const b = this.ctx.createBufferSource();
+      b.buffer = this.ctx.createBuffer(1, 1, 22050);
+      b.connect(this.ctx.destination);
+      b.start(0);
+      this.primed = true;
+    }
+  },
+  toggle() {
+    this.on = !this.on;
+    try { localStorage.setItem('koc-sound', this.on ? 'on' : 'off'); } catch {}
+    if (this.on) { this.unlock(); this.play('news-good'); }
+  },
+  // A single oscillator note, optionally sliding in pitch.
+  tone(freq, dur, { type = 'sine', vol = 0.25, at = 0, to = null, attack = 0.005 } = {}) {
+    const c = this.ctx, t = c.currentTime + at;
+    const o = c.createOscillator(), g = c.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, t);
+    if (to) o.frequency.exponentialRampToValueAtTime(to, t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(this.master);
+    o.start(t);
+    o.stop(t + dur + 0.05);
+  },
+  // Filtered white noise: crackle, whoosh, impact.
+  noise(dur, { vol = 0.3, at = 0, freq = 1200, to = null, type = 'bandpass', q = 1 } = {}) {
+    const c = this.ctx, t = c.currentTime + at;
+    const buf = c.createBuffer(1, Math.ceil(c.sampleRate * dur), c.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    const src = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+    src.buffer = buf;
+    f.type = type; f.Q.value = q;
+    f.frequency.setValueAtTime(freq, t);
+    if (to) f.frequency.exponentialRampToValueAtTime(to, t + dur);
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(f).connect(g).connect(this.master);
+    src.start(t);
+  },
+  play(name) {
+    if (!this.on || !this.ctx || this.ctx.state !== 'running') return;
+    switch (name) {
+      case 'battle': // electric zap + two-tone alarm
+        this.noise(0.3, { freq: 3500, to: 600, q: 4, vol: 0.5 });
+        this.tone(140, 0.45, { type: 'sawtooth', to: 50, vol: 0.18 });
+        [0.32, 0.56].forEach((at) => { this.tone(988, 0.16, { type: 'square', at, vol: 0.12 }); this.tone(740, 0.16, { type: 'square', at: at + 0.12, vol: 0.12 }); });
+        break;
+      case 'whoosh':
+        this.noise(0.45, { freq: 300, to: 2400, q: 0.8, vol: 0.25 });
+        break;
+      case 'clash': // plasma crack + low impact
+        this.noise(0.18, { freq: 4000, to: 900, q: 3, vol: 0.55 });
+        this.noise(0.35, { type: 'lowpass', freq: 900, to: 120, vol: 0.6 });
+        this.tone(90, 0.45, { to: 38, vol: 0.5 });
+        this.tone(1400, 0.12, { type: 'sawtooth', to: 300, vol: 0.12, at: 0.02 });
+        break;
+      case 'win':
+        [523, 659, 784, 1047].forEach((f, i) => this.tone(f, 0.28, { type: 'triangle', at: i * 0.08, vol: 0.22 }));
+        break;
+      case 'lose':
+        [392, 311, 233].forEach((f, i) => this.tone(f, 0.38, { type: 'triangle', at: i * 0.14, vol: 0.24 }));
+        this.tone(58, 0.6, { type: 'sawtooth', at: 0.3, vol: 0.12 });
+        break;
+      case 'tie':
+        this.tone(220, 0.18, { type: 'square', vol: 0.12 });
+        this.tone(220, 0.18, { type: 'square', at: 0.24, vol: 0.12 });
+        break;
+      case 'laser': // the beam from the sky
+        this.tone(3200, 0.75, { type: 'sawtooth', to: 140, vol: 0.2 });
+        this.noise(0.25, { freq: 5000, to: 1500, q: 2, vol: 0.4 });
+        this.noise(0.6, { type: 'lowpass', freq: 600, to: 60, vol: 0.7, at: 0.2 });
+        this.tone(55, 0.9, { to: 30, vol: 0.6, at: 0.2 });
+        break;
+      case 'start': // game start sting
+        this.tone(65, 1.0, { to: 45, vol: 0.5 });
+        this.noise(0.5, { type: 'lowpass', freq: 500, to: 80, vol: 0.4 });
+        [392, 523, 784].forEach((f, i) => this.tone(f, 0.5, { type: 'triangle', at: 0.9 + i * 0.07, vol: 0.18 }));
+        break;
+      case 'news-good':
+        this.noise(0.12, { freq: 3000, q: 3, vol: 0.25 });
+        this.tone(784, 0.18, { type: 'square', at: 0.05, vol: 0.14 });
+        this.tone(1175, 0.3, { type: 'square', at: 0.2, vol: 0.14 });
+        break;
+      case 'news-bad':
+        this.noise(0.12, { freq: 3000, q: 3, vol: 0.25 });
+        this.tone(740, 0.18, { type: 'square', at: 0.05, vol: 0.14 });
+        this.tone(466, 0.34, { type: 'square', at: 0.2, vol: 0.14 });
+        break;
+    }
+  },
+};
+const soundBtn = () => `<button class="small ghost sound-btn" data-act="sound" aria-label="Sound">${Sound.on ? '🔊' : '🔇'}</button>`;
+
 const S = {
   sess: loadSess(), state: null, offset: 0, es: null, seenEvent: 0,
   scanner: null, scanBusy: false, pending: false, homeTab: 'join',
@@ -78,6 +192,11 @@ function connect() {
     setConn(true);
     handleEvents(st, first);
     handleResult(st, first);
+    handleNews(st, first);
+    // Battle start sound for everyone in it (including hand-holders joining).
+    const bid = st.battle?.id || null;
+    if (!first && bid && bid !== S.lastBattleId) { Sound.play('battle'); }
+    S.lastBattleId = bid;
     render();
   };
   es.addEventListener('gone', () => {
@@ -239,7 +358,7 @@ function renderLobby(app, st) {
     </div>`;
   };
   app.innerHTML = `
-    <div class="topbar"><span class="chip ${me ? me.team : ''}">${me ? TEAM[me.team] + ' team' : 'Host'}</span><span class="muted small">Lobby</span></div>
+    <div class="topbar"><span class="chip ${me ? me.team : ''}">${me ? TEAM[me.team] + ' team' : 'Host'}</span><span class="row" style="flex:0 0 auto"><span class="muted small">Lobby</span>${soundBtn()}</span></div>
     <div class="card center">
       <p class="muted small">Game code</p>
       <div class="gamecode">${esc(st.game)}</div>
@@ -352,7 +471,7 @@ function renderPlayerGame(app, st) {
     </div>`;
   }
   app.innerHTML = `
-    <div class="topbar"><span class="chip ${me.team}">${TEAM[me.team]}</span>${timerHtml(st)}</div>
+    <div class="topbar"><span class="chip ${me.team}">${TEAM[me.team]}</span><span class="row" style="flex:0 0 auto">${soundBtn()}${timerHtml(st)}</span></div>
     ${pausedBanner(st)}
     ${totalsHtml(st)}
     <div class="band ${cls}">
@@ -568,6 +687,36 @@ function handleResult(st, first) {
   playResult(r, st.me);
 }
 
+// Battles you weren't in.
+function handleNews(st, first) {
+  const list = st.news || [];
+  const maxId = list.reduce((m, n) => Math.max(m, n.id), 0);
+  const key = st.game;
+  if (first || S.newsGame !== key) { S.newsGame = key; S.seenNews = maxId; return; }
+  if (st.debug && st.isHost) { S.seenNews = maxId; return; } // debug host already sees every animation
+  for (const n of list) if (n.id > S.seenNews) showNews(n, st.me);
+  S.seenNews = Math.max(S.seenNews, maxId);
+}
+
+function showNews(n, me) {
+  const names = (t) => [n.sides[t].lead, ...n.sides[t].hands].filter(Boolean).map(esc).join(' + ');
+  const good = n.winner === me.team;
+  const title = n.kind === 'tie' ? 'Battle tied' : good ? 'Your team won a battle' : 'Your team lost a battle';
+  const line = n.kind === 'tie' ? `${names('orange')} vs ${names('teal')}`
+    : n.kind === 'defence' ? `${esc(n.defender)} defended at base against ${names(other(n.winner))}`
+    : `${names(n.winner)} beat ${names(other(n.winner))}`;
+  const changes = n.mine.filter((c) => c.delta).map((c) => `<span class="${c.delta > 0 ? 'up' : 'down'}">${esc(c.name)} ${c.delta > 0 ? '+' : '−'}${fmt(Math.abs(c.delta))}</span>`).join('');
+  const out = n.out.length ? `<div class="news-out">Out: ${n.out.map(esc).join(', ')}</div>` : '';
+  const el = document.createElement('div');
+  el.className = `news ${n.kind === 'tie' ? 'tie' : good ? 'good' : 'bad'} ${n.winner || ''}`;
+  el.dataset.act = 'closeNews';
+  el.innerHTML = `<div class="news-title">⚔ ${title}</div><div class="news-line">${line}</div>${changes ? `<div class="news-changes">${changes}</div>` : ''}${out}`;
+  $('#toasts').prepend(el);
+  Sound.play(n.kind === 'tie' ? 'tie' : good ? 'news-good' : 'news-bad');
+  buzz(good ? 'win' : 'alert');
+  setTimeout(() => el.remove(), 6500);
+}
+
 function closeFx() {
   clearTimeout(S.fxTimer);
   document.querySelector('.fx')?.remove();
@@ -611,6 +760,7 @@ function playResult(r, me) {
   document.body.appendChild(el);
   const step = (ms, fn) => setTimeout(() => { if (el.isConnected) fn(); }, ms);
   requestAnimationFrame(() => el.classList.add('in'));
+  Sound.play('whoosh');
   step(450, () => {
     for (const t of el.querySelectorAll('.fx-total[data-to]')) {
       const to = Number(t.dataset.to);
@@ -624,9 +774,10 @@ function playResult(r, me) {
       requestAnimationFrame(run);
     }
   });
-  step(1450, () => el.classList.add('clash'));
+  step(1450, () => { el.classList.add('clash'); Sound.play('clash'); });
   step(1900, () => {
     el.classList.add('verdict');
+    Sound.play(r.kind === 'tie' ? 'tie' : !mine ? 'win' : mine.delta > 0 || (mine.delta === 0 && mine.team === r.winner) ? 'win' : 'lose');
     if (mine) buzz(r.kind === 'tie' ? 'loss' : mine.delta > 0 ? 'win' : mine.eliminated ? 'eliminated' : 'loss');
   });
   step(2300, () => el.classList.add('changes'));
@@ -642,6 +793,7 @@ function playLaser(el, mine) {
     <div class="laser-beam"></div>
     <div class="gameover"><h1>Game over</h1><p>${fmt(mine.delta)} · eliminated</p></div>`);
   buzz('eliminated');
+  Sound.play('laser');
 }
 
 // ---------- K♣ reveal when the game starts ----------
@@ -664,6 +816,7 @@ function playReveal(st) {
   document.body.appendChild(el);
   requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('in')));
   buzz('start');
+  Sound.play('start');
   S.revealTimer = setTimeout(closeReveal, 3600);
 }
 
@@ -750,6 +903,8 @@ const handlers = {
   forceResolve: (el) => act('forceResolve', { battleId: el.dataset.id }),
   closeFx: closeFx,
   closeReveal: closeReveal,
+  sound: (el) => { Sound.toggle(); el.textContent = Sound.on ? '🔊' : '🔇'; },
+  closeNews: (el) => el.remove(),
   end: () => { if (confirm('End the game now? Scores are final.')) act('end'); },
   adjust: (el) => {
     const v = prompt(`Adjust ${el.dataset.name}'s points (e.g. 500 or -500). Leave blank to just reactivate them.`);
@@ -798,6 +953,7 @@ async function keepAwake() {
   try { if (!wakeLock && 'wakeLock' in navigator && !document.hidden) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); } } catch {}
 }
 document.addEventListener('click', keepAwake);
+for (const ev of ['pointerdown', 'pointerup', 'touchend', 'click']) document.addEventListener(ev, () => Sound.unlock(), { passive: true });
 document.addEventListener('visibilitychange', keepAwake);
 
 connect();

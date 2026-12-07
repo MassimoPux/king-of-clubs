@@ -339,4 +339,18 @@ test('item codes are permanent: identical in every game, found state is per game
   assert.strictEqual(P(b.g, 'C').points, 13000);
 });
 
+test('bystanders get news of other battles: team changes only, no enemy points', () => {
+  const { g, s } = setup({ orange: [['A', 6000], ['A2', 4000]], teal: [['B', 3000], ['B2', 7000]] });
+  scan(g, s, 'A', code(g, 'B'), 2000);
+  readyAll(g, s, 'A', 2100);
+  const forA2 = g.viewFor(s.A2).news;      // teammate of the winner, not in the battle
+  assert.strictEqual(forA2.length, 1);
+  assert.strictEqual(forA2[0].winner, 'orange');
+  assert.deepStrictEqual(forA2[0].mine, [{ name: 'A', delta: 500, eliminated: false }]);
+  const forB2 = g.viewFor(s.B2).news;      // teammate of the loser
+  assert.deepStrictEqual(forB2[0].mine, [{ name: 'B', delta: -500, eliminated: false }]);
+  assert.ok(!JSON.stringify(forB2).includes('6000') && !JSON.stringify(forB2).includes('"delta":500'), 'no enemy points');
+  assert.strictEqual(g.viewFor(s.A).news.length, 0, 'fighters get the animation instead');
+});
+
 console.log(`\n${passed} passed`);

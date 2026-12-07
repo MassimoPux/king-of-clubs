@@ -35,6 +35,8 @@ A real-life team tag game inspired by the King of Clubs game in *Alice in Border
 
 **Inactive players** can't battle, raid the enemy base or collect items. Their points are frozen until they reactivate.
 
+**Notifications and sound:** when a battle you're not in ends, you get a big banner saying whether your team won or lost, who fought, your teammates' point changes and anyone eliminated. Enemy points stay hidden. Battles have sound effects: a zap and alarm when one starts, plus whoosh, clash, a win/lose sting and the laser in the result animation. Sound turns on with your first tap (phones require that), and the 🔊 button mutes it. On iPhone, the silent switch also mutes it.
+
 **Pausing:** the host can pause and resume at any time. Other players can tap **Request pause**, and once more than half of the players still in the game have asked, it pauses automatically. To resume, the host taps **Resume game**, or players tap **Vote to resume**. The game resumes once at least 75% of the players still in the game have voted. While paused, the clock freezes and nobody can ready up.
 
 **Hidden info:** everyone sees a live scoreboard of both team totals. Individual enemy points stay secret until the game ends.

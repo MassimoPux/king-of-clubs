@@ -72,6 +72,7 @@ class Game {
     this.botCount = 0;
     this.lastResult = null;
     this.resultCount = 0;
+    this.results = []; // recent battle results, for bystander notifications
     this.nextEventId = 1;
     this.touched = now;
   }
@@ -630,6 +631,8 @@ class Game {
   saveResult(kind, sides, winner, changes, extra = {}) {
     const r = { id: ++this.resultCount, kind, sides, winner, changes, ...extra };
     this.lastResult = r;
+    this.results.push(r);
+    if (this.results.length > 10) this.results.shift();
     for (const c of changes) { const p = this.players.get(c.id); if (p) p.lastResult = r; }
     return r;
   }
@@ -681,6 +684,16 @@ class Game {
       v.iRequestedPause = this.pauseRequests.has(me.id);
       v.iRequestedResume = this.resumeRequests.has(me.id);
       v.lastResult = me.lastResult || null;
+      // Battles you weren't in: who fought, who won, your teammates' changes and
+      // any eliminations. Enemy point changes stay hidden.
+      v.news = this.results
+        .filter((r) => !r.changes.some((c) => c.id === me.id))
+        .map((r) => ({
+          id: r.id, kind: r.kind, winner: r.winner, defender: r.defender || null,
+          sides: Object.fromEntries(TEAMS.map((t) => [t, { lead: r.sides[t].lead, hands: r.sides[t].hands }])),
+          mine: r.changes.filter((c) => c.team === me.team).map((c) => ({ name: c.name, delta: c.delta, eliminated: c.eliminated })),
+          out: r.changes.filter((c) => c.eliminated).map((c) => c.name),
+        }));
       // A playing host can settle stuck battles; they see names only, no points.
       if (v.isHost) {
         v.hostBattles = [...this.battles.values()].map((b) => ({
