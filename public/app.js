@@ -18,6 +18,9 @@ const Sound = {
   ctx: null,
   master: null,
   unlock() {
+    // iPhone: web audio is muted by the silent switch unless the page asks to be
+    // treated like media playback (Safari 16.4+).
+    try { if (navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback'; } catch {}
     if (!this.ctx) {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
@@ -30,8 +33,8 @@ const Sound = {
       this.master.gain.value = 0.55;
       this.master.connect(comp).connect(this.ctx.destination);
     }
-    if (this.ctx.state === 'suspended') this.ctx.resume();
-    if (!this.primed) { // iOS only unlocks after something actually plays inside a tap
+    if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
+    if (this.ctx.state !== 'running' || !this.primed) { // iOS only unlocks after something actually plays inside a tap
       const b = this.ctx.createBufferSource();
       b.buffer = this.ctx.createBuffer(1, 1, 22050);
       b.connect(this.ctx.destination);
@@ -275,6 +278,10 @@ function connect() {
     const bid = st.battle?.id || null;
     if (!first && bid && bid !== S.lastBattleId) { Sound.play('battle'); Voice.say('バトル', 'Battle', 1150); }
     S.lastBattleId = bid;
+    // In debug mode the host also hears battles between bots starting.
+    const dbgIds = (st.debugInfo?.battles || []).map((b) => b.id);
+    if (!first && S.dbgBattles && dbgIds.some((id) => !S.dbgBattles.includes(id) && id !== bid)) { Sound.play('battle'); Voice.say('バトル', 'Battle', 1150); }
+    S.dbgBattles = dbgIds;
     render();
   };
   es.addEventListener('gone', () => {
@@ -1044,5 +1051,7 @@ async function keepAwake() {
 document.addEventListener('click', keepAwake);
 for (const ev of ['pointerdown', 'pointerup', 'touchend', 'click']) document.addEventListener(ev, () => Sound.unlock(), { passive: true });
 document.addEventListener('visibilitychange', keepAwake);
+// Phones suspend audio when the screen locks or you switch apps; wake it on return.
+document.addEventListener('visibilitychange', () => { if (!document.hidden && Sound.ctx && Sound.ctx.state !== 'running') Sound.ctx.resume().catch(() => {}); });
 
 connect();
