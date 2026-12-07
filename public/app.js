@@ -280,7 +280,7 @@ function pausedBanner(st) {
   if (!st.paused) return '';
   return `<div class="card paused center">
     <h2>⏸ Game paused</h2>
-    <p class="muted small">The clock and any battle countdowns are frozen.</p>
+    <p class="muted small">The clock is frozen and nobody can ready up.</p>
     ${st.isHost ? '<button class="gold big" data-act="resume">Resume game</button>' : ''}
     ${st.me && !st.me.eliminated ? `<div class="spacer"></div><button class="${st.isHost ? 'ghost' : 'gold big'}" data-act="requestResume">${st.iRequestedResume ? 'Cancel resume vote' : 'Vote to resume'} · ${st.resumeVote.count}/${st.resumeVote.needed}</button>
       <p class="muted small">Resumes when ${st.resumeVote.needed} players vote, or when the host resumes.</p>` : ''}
@@ -319,7 +319,7 @@ function renderPlayerGame(app, st) {
   const hint = me.eliminated ? 'You are out. Cheer your team on.'
     : st.paused ? 'Hold position until the game resumes.'
     : !me.active ? 'Your points are frozen. Run back, touch your base, then tap “Back at base”.'
-    : b ? 'Keep contact. The battle settles when the countdown ends.'
+    : b ? 'Keep contact. The battle settles when everyone taps Ready.'
     : 'Tag an enemy, then scan their code.';
   let battle = '';
   if (b) {
