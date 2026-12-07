@@ -46,7 +46,8 @@ async function view(game, secret) {
 
     const bv = await view(host.game, b.secret);
     await post('/api/action', { game: host.game, secret: a.secret, type: 'scan', code: bv.me.code });
-    await post('/api/action', { game: host.game, secret: a.secret, type: 'resolveNow' });
+    await post('/api/action', { game: host.game, secret: a.secret, type: 'ready' });
+    await post('/api/action', { game: host.game, secret: b.secret, type: 'ready' });
     const av = await view(host.game, a.secret);
     assert.strictEqual(av.me.points, 11000);
     assert.strictEqual(av.me.active, false);

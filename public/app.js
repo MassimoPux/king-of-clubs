@@ -60,6 +60,7 @@ function connect() {
     S.state = st;
     setConn(true);
     handleEvents(st, first);
+    handleResult(st, first);
     render();
   };
   es.addEventListener('gone', () => {
@@ -296,6 +297,20 @@ function pauseControls(st) {
     <p class="muted small center">The game pauses when ${needed} players ask.</p>`;
 }
 
+// Two sides of a battle: who started it, who is holding hands, totals and ready ticks.
+function battleVersus(b, firstTeam, meId) {
+  const side = (t) => {
+    const x = b.sides[t];
+    return `<div class="side ${t}">
+      <div class="lead">${esc(x.lead)}</div>
+      ${x.hands.length ? `<div class="hands">🤝 ${x.hands.map(esc).join(', ')}</div>` : '<div class="hands">alone</div>'}
+      <div class="pts">${fmt(x.total)}</div>
+      <div class="readies">${x.players.map((p) => `<span class="${p.ready ? 'r' : ''}">${p.ready ? '✓' : '○'} ${esc(p.id === meId ? 'You' : p.name)}</span>`).join('')}</div>
+    </div>`;
+  };
+  return `<div class="versus">${side(firstTeam)}<div class="muted">vs</div>${side(other(firstTeam))}</div>`;
+}
+
 function renderPlayerGame(app, st) {
   const me = st.me;
   const b = st.battle;
@@ -308,21 +323,17 @@ function renderPlayerGame(app, st) {
     : 'Tag an enemy, then scan their code.';
   let battle = '';
   if (b) {
-    const mine = b.sides[me.team];
-    const theirs = b.sides[other(me.team)];
-    const lead = mine.names[0];
+    const all = [...b.sides.red.players, ...b.sides.blue.players];
+    const readyCount = all.filter((p) => p.ready).length;
+    const iAmReady = all.find((p) => p.id === me.id)?.ready;
     battle = `<div class="card battle">
       <h2>⚔ Battle</h2>
-      <div class="count" data-until="${b.resolveAt}" data-secs>…</div>
-      <div class="versus">
-        <div class="side ${me.team}"><b>${mine.names.map(esc).join(' + ')}</b><div class="pts">${fmt(mine.total)}</div></div>
-        <div class="muted">vs</div>
-        <div class="side ${other(me.team)}"><b>${theirs.names.map(esc).join(' + ')}</b><div class="pts">?</div></div>
-      </div>
-      <p class="small">Holding hands? Teammates scan <b>${esc(lead)}</b>'s code now to add their points.</p>
-      <div class="row" ${st.paused ? 'hidden' : ''}>
-        <button class="gold" data-act="onBase">I'm touching my base</button>
-        <button class="ghost" data-act="resolve">Fight now</button>
+      ${battleVersus(b, me.team, me.id)}
+      <p class="small">Holding hands? Teammates scan <b>${esc(b.sides[me.team].lead)}</b>'s code to join your side.</p>
+      <div ${st.paused ? 'hidden' : ''}>
+        <button class="${iAmReady ? 'ghost' : 'gold'} big" data-act="ready">${iAmReady ? '✓ Ready · tap to undo' : 'Ready'}</button>
+        <p class="muted small center">The battle settles when all ${all.length} are ready (${readyCount}/${all.length}).</p>
+        <button class="ghost" data-act="onBase">I'm touching my base</button>
       </div>
     </div>`;
   }
@@ -368,11 +379,9 @@ function renderHostGame(app, st) {
     ${pauseControls(st)}
     ${!st.paused && st.pause.count ? `<p class="muted small center">Pause requests: ${st.pause.count}/${st.pause.needed}</p>` : ''}
     ${st.battles.map((b) => `<div class="card battle">
-      <div class="versus">
-        <div class="side red"><b>${b.sides.red.names.map(esc).join(' + ')}</b><div class="pts">${fmt(b.sides.red.total)}</div></div>
-        <div class="count" data-until="${b.resolveAt}" data-secs style="font-size:22px">…</div>
-        <div class="side blue"><b>${b.sides.blue.names.map(esc).join(' + ')}</b><div class="pts">${fmt(b.sides.blue.total)}</div></div>
-      </div></div>`).join('')}
+      ${battleVersus(b, 'red')}
+      ${st.paused ? '' : `<button class="ghost" data-act="forceResolve" data-id="${b.id}">Settle now</button>`}
+    </div>`).join('')}
     <div class="teams">
       ${['red', 'blue'].map((t) => `<div class="card ${t}"><h2>${TEAM[t]}</h2><ul class="list">${byTeam(t).map((p) => playerRow(p, { points: true, adjust: true })).join('')}</ul></div>`).join('')}
     </div>
@@ -526,6 +535,83 @@ async function submitScan(txt) {
 
 // ---------- clicks ----------
 
+// ---------- battle result animation ----------
+
+function handleResult(st, first) {
+  const r = st.lastResult;
+  if (!r) return;
+  const key = st.game + ':' + r.id;
+  if (first) { S.seenResult = key; return; }
+  if (S.seenResult === key) return;
+  S.seenResult = key;
+  playResult(r, st.me);
+}
+
+function closeFx() {
+  clearTimeout(S.fxTimer);
+  document.querySelector('.fx')?.remove();
+}
+
+function playResult(r, me) {
+  closeFx();
+  const first = me?.team || 'red';
+  const second = other(first);
+  const outcome = (t) => (r.kind === 'tie' ? 'tie' : r.winner === t ? 'win' : 'lose');
+  const side = (t, pos) => {
+    const x = r.sides[t];
+    return `<div class="fx-side ${t} ${pos} ${outcome(t)}">
+      <div class="fx-team">${TEAM[t]}</div>
+      <div class="fx-lead">${esc(x.lead)}</div>
+      <div class="fx-hands">${x.hands.length ? '🤝 ' + x.hands.map(esc).join(', ') : '&nbsp;'}</div>
+      <div class="fx-total" data-to="${x.total ?? ''}">${x.total === null ? '∞' : '0'}</div>
+    </div>`;
+  };
+  const mine = me && r.changes.find((c) => c.id === me.id);
+  const verdict = r.kind === 'tie' ? 'Tie' : r.kind === 'defence' ? 'Base defence!' : `${TEAM[r.winner]} wins`;
+  const sub = r.kind === 'tie' ? 'No points change.'
+    : r.kind === 'defence' ? `${esc(r.defender)} was touching their base.`
+    : mine ? (mine.team === r.winner ? 'You won the exchange.' : 'You lost the exchange.') : '';
+  const changes = r.changes.map((c, i) => `<div class="fx-change ${c.team}" style="transition-delay:${0.12 * i}s">
+      <span>${esc(c.name)}</span>
+      <span class="d ${c.delta > 0 ? 'up' : c.delta < 0 ? 'down' : ''}">${c.delta > 0 ? '+' : c.delta < 0 ? '−' : '±'}${fmt(Math.abs(c.delta))}</span>
+      ${c.eliminated ? '<span class="stamp">Eliminated</span>' : ''}
+    </div>`).join('');
+  const el = document.createElement('div');
+  el.className = 'fx';
+  el.dataset.act = 'closeFx';
+  el.innerHTML = `<div class="fx-stage">
+    ${side(first, 'a')}
+    <div class="fx-vs">VS</div>
+    ${side(second, 'b')}
+    <div class="fx-verdict ${r.kind === 'tie' ? '' : r.winner}">${verdict}<div class="fx-sub">${sub}</div></div>
+    <div class="fx-changes">${changes}</div>
+    <p class="fx-tap">Tap to close</p>
+  </div>`;
+  document.body.appendChild(el);
+  const step = (ms, fn) => setTimeout(() => { if (el.isConnected) fn(); }, ms);
+  requestAnimationFrame(() => el.classList.add('in'));
+  step(450, () => {
+    for (const t of el.querySelectorAll('.fx-total[data-to]')) {
+      const to = Number(t.dataset.to);
+      if (t.dataset.to === '') continue;
+      const t0 = performance.now();
+      const run = (n) => {
+        const k = Math.min(1, (n - t0) / 900);
+        t.textContent = fmt(to * (1 - Math.pow(1 - k, 3)));
+        if (k < 1 && el.isConnected) requestAnimationFrame(run);
+      };
+      requestAnimationFrame(run);
+    }
+  });
+  step(1450, () => el.classList.add('clash'));
+  step(1900, () => {
+    el.classList.add('verdict');
+    if (mine) buzz(r.kind === 'tie' ? 'loss' : mine.delta > 0 ? 'win' : mine.eliminated ? 'eliminated' : 'loss');
+  });
+  step(2300, () => el.classList.add('changes'));
+  S.fxTimer = setTimeout(closeFx, 8000);
+}
+
 // ---------- debug panel (host testing alone) ----------
 
 function debugPanel(st) {
@@ -546,7 +632,7 @@ function debugPanel(st) {
     actions = `<div class="dbg-row">${btn('Vote to resume', { type: 'requestResume' }, 'gold')}</div>`;
   } else {
     actions = `
-      ${me.inBattle ? `<div class="dbg-row">${btn('Fight now', { type: 'resolveNow' }, 'gold')}${btn("I'm touching my base", { type: 'onBase' }, 'gold')}</div>` : ''}
+      ${me.inBattle ? `<div class="dbg-row">${btn('Ready / undo', { type: 'ready' }, 'gold')}${btn("I'm touching my base", { type: 'onBase' }, 'gold')}</div>` : ''}
       <p class="muted small">Tag an enemy</p>
       <div class="dbg-row">${enemies.map((e) => btn(`${e.name} (${fmt(e.points)})`, { type: 'scan', code: e.code }, e.team + '-btn')).join('') || '<span class="muted small">No one left.</span>'}</div>
       ${mates.length ? `<p class="muted small">Hold hands with a teammate in a battle</p>
@@ -563,7 +649,8 @@ function debugPanel(st) {
     <div class="dbg-row">${d.players.map((p) => `<button class="small chip-btn ${p.team}-line ${p.id === me.id ? 'on' : ''}" data-act="dbgAs" data-id="${p.id}">${esc(p.name)} · ${fmt(p.points)} · ${status(p)}</button>`).join('')}</div>
     <h3 style="margin-top:14px">Acting as ${esc(me.name)}</h3>
     ${actions}
-    ${d.battles.map((b) => `<p class="small">⚔ ${b.sides.red.names.map(esc).join(' + ')} (${fmt(b.sides.red.total)}) vs ${b.sides.blue.names.map(esc).join(' + ')} (${fmt(b.sides.blue.total)}) · <span data-until="${b.resolveAt}" data-secs></span></p>`).join('')}
+    ${d.battles.map((b) => `<div class="card battle" style="margin:10px 0">${battleVersus(b, 'red')}
+      ${st.paused ? '' : `<button class="small ghost" data-act="forceResolve" data-id="${b.id}">Settle now</button>`}</div>`).join('')}
     <h3 style="margin-top:14px">Clock</h3>
     <div class="dbg-row">
       <button class="small ghost" data-act="dbgSkip" data-ms="60000">Skip 1 min</button>
@@ -596,7 +683,9 @@ const handlers = {
   closeScan: closeScanner,
   mycode: openMyCode,
   closeModal,
-  resolve: () => act('resolveNow'),
+  ready: () => act('ready'),
+  forceResolve: (el) => act('forceResolve', { battleId: el.dataset.id }),
+  closeFx: closeFx,
   end: () => { if (confirm('End the game now? Scores are final.')) act('end'); },
   adjust: (el) => {
     const v = prompt(`Adjust ${el.dataset.name}'s points (e.g. 500 or -500). Leave blank to just reactivate them.`);

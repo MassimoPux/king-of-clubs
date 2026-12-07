@@ -27,6 +27,13 @@ const pid = (g, name) => [...g.players.values()].find((p) => p.name === name).id
 const P = (g, name) => g.players.get(pid(g, name));
 const code = (g, name) => P(g, name).code;
 const scan = (g, s, who, c, t) => g.handle(s[who], { type: 'scan', code: c }, t);
+// Everyone in `who`'s battle taps Ready.
+function readyAll(g, s, who, t) {
+  const b = g.battles.get(P(g, who).battleId);
+  for (const id of [...b.sides.red, ...b.sides.blue]) {
+    if (g.battles.has(b.id)) g.handle(s[g.players.get(id).name], { type: 'ready' }, t);
+  }
+}
 
 console.log('King of Clubs rules');
 
@@ -52,13 +59,21 @@ test('start needs players on both teams', () => {
   assert.throws(() => g.handle(h, { type: 'start' }), /Blue team needs/);
 });
 
-test('higher points wins 500 after the join window; both go inactive', () => {
+test('battle waits until everyone is ready; higher points wins 500; both go inactive', () => {
   const { g, s } = setup({ red: [['A', 6000], ['A2', 4000]], blue: [['B', 3000], ['B2', 7000]] });
   scan(g, s, 'A', code(g, 'B'), 2000);
   assert.ok(P(g, 'A').battleId);
-  g.tick(2000 + RULES.joinWindowMs - 1);
-  assert.ok(P(g, 'A').battleId, 'still open during join window');
-  g.tick(2000 + RULES.joinWindowMs);
+  g.tick(999999);
+  assert.ok(P(g, 'A').battleId, 'no timer: battle stays open');
+  g.handle(s.A, { type: 'ready' }, 3000);
+  g.handle(s.A, { type: 'ready' }, 3100);           // un-ready
+  g.handle(s.B, { type: 'ready' }, 3200);
+  assert.ok(P(g, 'A').battleId, 'A un-readied, so still open');
+  g.handle(s.A, { type: 'ready' }, 3300);
+  const r = g.viewFor(s.A).lastResult;
+  assert.strictEqual(r.kind, 'battle');
+  assert.strictEqual(r.winner, 'red');
+  assert.deepStrictEqual([r.sides.red.total, r.sides.blue.total], [6000, 3000]);
   assert.strictEqual(P(g, 'A').points, 6500);
   assert.strictEqual(P(g, 'B').points, 2500);
   assert.strictEqual(P(g, 'A').active, false);
@@ -68,7 +83,7 @@ test('higher points wins 500 after the join window; both go inactive', () => {
 test('tie: no points move', () => {
   const { g, s } = setup({ red: [['A', 5000], ['A2', 5000]], blue: [['B', 5000], ['B2', 5000]] });
   scan(g, s, 'A', code(g, 'B'), 2000);
-  g.handle(s.A, { type: 'resolveNow' }, 2100);
+  readyAll(g, s, 'A', 2100);
   assert.strictEqual(P(g, 'A').points, 5000);
   assert.strictEqual(P(g, 'B').points, 5000);
   assert.strictEqual(P(g, 'A').active, false);
@@ -77,7 +92,7 @@ test('tie: no points move', () => {
 test('inactive players cannot battle or be battled; own base reactivates', () => {
   const { g, s } = setup({ red: [['A', 6000], ['A2', 4000]], blue: [['B', 3000], ['B2', 7000]] });
   scan(g, s, 'A', code(g, 'B'), 2000);
-  g.handle(s.A, { type: 'resolveNow' }, 2100);
+  readyAll(g, s, 'A', 2100);
   assert.throws(() => scan(g, s, 'A', code(g, 'B2'), 2200), /You are inactive/);
   assert.throws(() => scan(g, s, 'B2', code(g, 'A'), 2200), /A is inactive/);
   g.handle(s.A, { type: 'atBase' }, 2300);
@@ -90,7 +105,15 @@ test('holding hands: points combine and 500 splits across winners and losers', (
   scan(g, s, 'A2', code(g, 'A'), 2500);        // A2 holds A's hand → 6000
   scan(g, s, 'A3', code(g, 'A'), 2600);        // A3 joins → 10000
   assert.throws(() => scan(g, s, 'B2', code(g, 'A'), 2700), /already in a battle/);
-  g.tick(2000 + RULES.joinWindowMs);
+  g.handle(s.A, { type: 'ready' }, 2800);
+  g.handle(s.B, { type: 'ready' }, 2900);
+  assert.ok(P(g, 'A').battleId, 'hand-holders must be ready too');
+  const v = g.viewFor(s.B);
+  assert.strictEqual(v.battle.sides.red.lead, 'A');
+  assert.deepStrictEqual(v.battle.sides.red.hands, ['A2', 'A3']);
+  assert.strictEqual(v.battle.sides.red.total, 10000, 'both sides see the totals');
+  g.handle(s.A2, { type: 'ready' }, 3000);
+  g.handle(s.A3, { type: 'ready' }, 3100);
   assert.deepStrictEqual(['A', 'A2', 'A3'].map((n) => P(g, n).points), [3167, 3167, 4166]);
   assert.strictEqual(P(g, 'B').points, 4500);
   assert.ok(['A', 'A2', 'A3', 'B'].every((n) => !P(g, n).active));
@@ -100,7 +123,7 @@ test('holding hands: points combine and 500 splits across winners and losers', (
 test('losing side splits the 500 loss; anyone at 0 or below is eliminated', () => {
   const { g, s } = setup({ red: [['A', 9800], ['A2', 200]], blue: [['B', 100], ['B2', 9900]] });
   scan(g, s, 'B', code(g, 'A2'), 2000);        // B 100 vs A2 200
-  g.handle(s.B, { type: 'resolveNow' }, 2100);
+  readyAll(g, s, 'B', 2100);
   assert.strictEqual(P(g, 'B').points, -400);
   assert.strictEqual(P(g, 'B').eliminated, true);
   assert.throws(() => g.handle(s.B, { type: 'atBase' }, 2200), /eliminated/);
@@ -152,7 +175,7 @@ test('wiping out a team ends the game immediately', () => {
   while (g.phase === 'running') {
     P(g, 'A').active = true; P(g, 'B').active = true;
     scan(g, s, 'A', code(g, 'B'), t);
-    g.handle(s.A, { type: 'resolveNow' }, t + 1);
+    readyAll(g, s, 'A', t + 1);
     t += 100;
   }
   assert.strictEqual(g.result.reason, 'elimination');
@@ -168,19 +191,18 @@ test('timer end: most points wins', () => {
   assert.deepStrictEqual(g.result.totals, { red: 10000, blue: 10500 });
 });
 
-test('players never see enemy points before the end', () => {
+test('players never see enemy individual points outside a battle', () => {
   const { g, s } = setup({ red: [['A', 10000]], blue: [['B', 10000]] });
   scan(g, s, 'A', code(g, 'B'), 2000);
   const v = g.viewFor(s.A, 2100);
   assert.strictEqual(v.enemies[0].points, undefined);
-  assert.strictEqual(v.battle.sides.blue.total, undefined);
-  assert.strictEqual(v.battle.sides.red.total, 10000);
+  assert.strictEqual(v.battle.sides.blue.total, 10000, 'battle totals are shown to both sides');
 });
 
 test('inactive players cannot raid or collect items', () => {
   const { g, s } = setup({ red: [['A', 6000], ['A2', 4000]], blue: [['B', 5000], ['B2', 5000]] });
   scan(g, s, 'A', code(g, 'B'), 2000);
-  g.handle(s.A, { type: 'resolveNow' }, 2100);
+  readyAll(g, s, 'A', 2100);
   assert.throws(() => g.handle(s.A, { type: 'raid' }, 2200), /inactive/);
   assert.throws(() => scan(g, s, 'A', g.items[0].code, 2200), /inactive/);
   assert.strictEqual(g.items[0].foundBy, null, 'item is still there for someone else');
@@ -196,20 +218,17 @@ test('players see both team totals but not enemy individual points', () => {
   assert.ok(v.enemies.every((p) => p.points === undefined));
 });
 
-test('host pause freezes the clock and battle countdowns', () => {
+test('host pause freezes the clock and blocks readying up', () => {
   const { g, s, host } = setup({ red: [['A', 6000], ['A2', 4000]], blue: [['B', 5000], ['B2', 5000]] });
   const endsAt = g.endsAt;
   scan(g, s, 'A', code(g, 'B'), 2000);
   g.handle(host, { type: 'pause' }, 3000);
   assert.throws(() => g.handle(s.A2, { type: 'raid' }, 3100), /paused/);
-  g.tick(2000 + RULES.joinWindowMs + 60000);
-  assert.ok(P(g, 'A').battleId, 'battle does not resolve while paused');
+  assert.throws(() => g.handle(s.A, { type: 'ready' }, 3200), /paused/);
   assert.throws(() => g.handle(s.A, { type: 'pause' }, 4000), /Only the host/);
   g.handle(host, { type: 'resume' }, 63000);
   assert.strictEqual(g.endsAt, endsAt + 60000);
-  g.tick(2000 + RULES.joinWindowMs + 60000 - 1);
-  assert.ok(P(g, 'A').battleId, 'countdown resumes where it stopped');
-  g.tick(2000 + RULES.joinWindowMs + 60000);
+  readyAll(g, s, 'A', 64000);
   assert.strictEqual(P(g, 'A').points, 6500);
 });
 
@@ -257,7 +276,8 @@ test('debug mode: host alone adds bots and plays every role', () => {
   // a bot tags the host, the second bot holds hands
   g.handle(host, { type: 'debugAs', playerId: b1.id, action: { type: 'scan', code: solo.code } }, 1000);
   g.handle(host, { type: 'debugAs', playerId: b2.id, action: { type: 'scan', code: b1.code } }, 1100);
-  g.handle(host, { type: 'debugAs', playerId: b1.id, action: { type: 'resolveNow' } }, 1200);
+  for (const p of [solo, b1, b2]) g.handle(host, { type: 'debugAs', playerId: p.id, action: { type: 'ready' } }, 1200);
+  assert.deepStrictEqual(g.viewFor(host).lastResult.changes.map((c) => c.delta), [250, 250, -500]);
   assert.strictEqual(solo.points, 9500);
   assert.deepStrictEqual([b1.points, b2.points], [8250, 5250]);
   assert.throws(() => g.handle(host, { type: 'debugAs', playerId: b1.id, action: { type: 'debugSkip' } }, 1300), /Not allowed/);
@@ -278,6 +298,20 @@ test('debug mode is refused when someone else is in the lobby, and is host-only'
   g.handle(host, { type: 'debugAddBot', team: 'blue' });
   g.handle(host, { type: 'debugToggle' });
   assert.strictEqual(g.players.size, 1, 'bots removed when debug is turned off');
+});
+
+test('host can settle a stuck battle; base defence produces a result', () => {
+  const { g, s, host } = setup({ red: [['A', 6000], ['A2', 4000]], blue: [['B', 5000], ['B2', 5000]] });
+  scan(g, s, 'A', code(g, 'B'), 2000);
+  g.handle(host, { type: 'forceResolve', battleId: P(g, 'A').battleId }, 2100);
+  assert.strictEqual(P(g, 'A').points, 6500);
+  scan(g, s, 'A2', code(g, 'B2'), 2200);
+  g.handle(s.B2, { type: 'onBase' }, 2300);
+  const r = g.viewFor(s.A2).lastResult;
+  assert.strictEqual(r.kind, 'defence');
+  assert.strictEqual(r.defender, 'B2');
+  assert.strictEqual(r.sides.blue.total, null);
+  assert.strictEqual(r.sides.red.total, 4000);
 });
 
 console.log(`\n${passed} passed`);

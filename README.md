@@ -12,16 +12,18 @@ A real-life team tag game inspired by the King of Clubs game in *Alice in Border
 - The host sets the timer (default 30 minutes) and presses **Start**.
 
 **Battles**
-- Tag an enemy, then **Scan** their code. A battle starts with an 8-second countdown.
-- **Holding hands:** teammates who are holding hands scan the code of the teammate already in the battle. This adds their points to that side.
-- When the countdown ends (or someone taps **Fight now**), the side with more points takes **500**, split evenly across the winners and taken evenly from the losers. **In a tie, nothing happens.**
+- Tag an enemy, then **Scan** their code. A battle opens on both phones, showing who started it, who's holding hands on each side, each side's point total, and who is ready.
+- **Holding hands:** teammates who are holding hands scan the code of the teammate already in the battle to join their side.
+- Everyone involved taps **Ready** (tap again to undo). When the last person is ready, the battle settles and every phone in it plays the result animation.
+- The side with more points takes **500**, split evenly across the winners and taken evenly from the losers. **In a tie, nothing happens.**
 - Anyone left at **0 or below is eliminated**.
-- Everyone in a battle becomes **inactive**, win or lose. An inactive player can't start a battle, and no one can battle them.
+- Everyone in a battle becomes **inactive**, win or lose.
+- If a battle gets stuck (a dead phone, someone wanders off), a sideline host can tap **Settle now**.
 
 **Bases (honour system)**
 - After a battle you're inactive. Run back, touch your base, and tap **Back at base** to reactivate.
 - Touch the **enemy** base and tap **Raided enemy base** for **+10,000** new points. You can do it again after 30 seconds.
-- **Guarding:** if you get into a battle while touching your own base, tap **I'm touching my base** during the countdown. You win instantly and take **10,000**, split across the enemies in that battle.
+- **Guarding:** if you get into a battle while touching your own base, tap **I'm touching my base** before everyone is ready. You win instantly and take **10,000**, split across the enemies in that battle.
 
 **Items**
 - There are six one-use items worth 500, 1,000, 1,500, 2,000, 2,500 and 3,000 points. The first person to scan one gets its points.
@@ -32,7 +34,7 @@ A real-life team tag game inspired by the King of Clubs game in *Alice in Border
 
 **Inactive players** can't battle, raid the enemy base or collect items. Their points are frozen until they reactivate.
 
-**Pausing:** the host can pause and resume at any time. Other players can tap **Request pause**, and once more than half of the players still in the game have asked, it pauses automatically. To resume, the host taps **Resume game**, or players tap **Vote to resume**. The game resumes once at least 75% of the players still in the game have voted. While paused, the clock and any battle countdowns freeze.
+**Pausing:** the host can pause and resume at any time. Other players can tap **Request pause**, and once more than half of the players still in the game have asked, it pauses automatically. To resume, the host taps **Resume game**, or players tap **Vote to resume**. The game resumes once at least 75% of the players still in the game have voted. While paused, the clock freezes and nobody can ready up.
 
 **Hidden info:** everyone sees a live scoreboard of both team totals. Individual enemy points stay secret until the game ends.
 
