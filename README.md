@@ -18,7 +18,7 @@ A real-life team tag game inspired by the King of Clubs game in *Alice in Border
 - The side with more points takes **500**, split evenly across the winners and taken evenly from the losers. **In a tie, nothing happens.**
 - Anyone left at **0 or below is eliminated**.
 - Everyone in a battle becomes **inactive**, win or lose.
-- If a battle gets stuck (a dead phone, someone wanders off), a sideline host can tap **Settle now**.
+- If a battle gets stuck (a dead phone, someone wanders off), the host can tap **Settle now** on it from their Host section.
 
 **Bases (honour system)**
 - After a battle you're inactive. Run back, touch your base, and tap **Back at base** to reactivate.

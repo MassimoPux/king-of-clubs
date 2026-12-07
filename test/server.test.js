@@ -34,9 +34,9 @@ async function view(game, secret) {
     const version = (page.match(/name="app-version" content="(\w+)"/) || [])[1];
     assert.ok(version && version !== '__VERSION__', 'page carries the app version');
     assert.ok(page.includes('/app.js?v=' + version));
-    const host = await post('/api/create', { name: 'Host', plays: false });
-    const a = await post('/api/join', { game: host.game, name: 'Arisu', team: 'orange' });
-    const b = await post('/api/join', { game: host.game, name: 'Usagi', team: 'teal' });
+    const host = await post('/api/create', { name: 'Host' });   // the host plays, on Orange
+    const a = await post('/api/join', { game: host.game, name: 'Arisu', team: 'teal' });
+    const b = await post('/api/join', { game: host.game, name: 'Usagi', team: 'orange' });
     await assert.rejects(post('/api/join', { game: host.game, name: 'arisu' }), /taken/);
     await assert.rejects(post('/api/action', { game: host.game, secret: a.secret, type: 'start' }), /Only the host/);
     await post('/api/action', { game: host.game, secret: host.secret, type: 'start' });
@@ -50,6 +50,9 @@ async function view(game, secret) {
 
     const bv = await view(host.game, b.secret);
     await post('/api/action', { game: host.game, secret: a.secret, type: 'scan', code: bv.me.code });
+    const hb = (await view(host.game, host.secret)).hostBattles;
+    assert.deepStrictEqual(hb.map((x) => x.names), [['Usagi', 'Arisu']], 'host sees battles by name');
+    assert.ok(!JSON.stringify(hb).includes('5000'), 'and no points');
     await post('/api/action', { game: host.game, secret: a.secret, type: 'ready' });
     await post('/api/action', { game: host.game, secret: b.secret, type: 'ready' });
     const av = await view(host.game, a.secret);
@@ -59,8 +62,8 @@ async function view(game, secret) {
 
     await post('/api/action', { game: host.game, secret: host.secret, type: 'end' });
     const end = await view(host.game, b.secret);
-    assert.strictEqual(end.result.winner, 'orange');
-    console.log('Server end-to-end: ✓ version stamp, create, join, item, battle, hidden scores, end');
+    assert.strictEqual(end.result.winner, 'teal');
+    console.log('Server end-to-end: ✓ version stamp, playing host, create, join, item, battle, hidden scores, end');
   } catch (e) {
     console.error('Server end-to-end: ✗', e);
     process.exitCode = 1;

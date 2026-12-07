@@ -95,7 +95,7 @@ async function api(req, res, route, query) {
   if (route === '/api/create') {
     const code = newGameCode();
     const game = new Game(code, now);
-    const { secret } = game.createHost(body.name, body.plays !== false);
+    const { secret } = game.createHost(body.name, true) // the host always plays;
     games.set(code, game);
     return send(res, 200, { game: code, secret });
   }

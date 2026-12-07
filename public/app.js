@@ -160,7 +160,6 @@ function renderHome(app) {
       ${club()}
       <h1>King of Clubs</h1>
       <div class="jp">クラブのキング</div>
-      <p class="muted" style="margin-top:12px">Real-life team tag. Steal points, raid bases, survive.</p>
     </div>
     <div class="seg" style="margin-top:18px">
       <button data-act="tab" data-tab="join" class="${tab === 'join' ? 'on' : ''}">Join</button>
@@ -181,8 +180,6 @@ function renderHome(app) {
     <form class="card" data-form="host" ${tab === 'host' ? '' : 'hidden'}>
       <label>Your name</label>
       <input name="name" maxlength="20" placeholder="Usagi" autocomplete="nickname">
-      <label class="check"><input type="checkbox" name="plays" checked> I'm playing too</label>
-      <p class="muted small">Untick to run the game from the sidelines with a live view of every score.</p>
       <div class="spacer"></div>
       <button>Create game</button>
     </form>
@@ -202,10 +199,9 @@ document.addEventListener('submit', async (e) => {
       r = await post('/api/join', { game: f.game, name: f.name, team: f.team || null });
       saveSess({ game: r.game, secret: r.secret, kind: 'player' });
     } else if (form.dataset.form === 'host') {
-      const plays = !!f.plays;
-      if (plays && !String(f.name || '').trim()) throw new Error('Enter your name to play.');
-      r = await post('/api/create', { name: f.name, plays });
-      saveSess({ game: r.game, secret: r.secret, kind: plays ? 'player' : 'host' });
+      if (!String(f.name || '').trim()) throw new Error('Enter your name.');
+      r = await post('/api/create', { name: f.name });
+      saveSess({ game: r.game, secret: r.secret, kind: 'player' });
     }
     history.replaceState(null, '', '/');
     connect();
@@ -387,6 +383,8 @@ function renderPlayerGame(app, st) {
     <div class="spacer"></div>
     ${pauseControls(st)}
     ${st.isHost ? `<h3>Host</h3>
+      ${(st.hostBattles || []).length && !st.paused ? `<div class="card"><p class="muted small">Battles in progress. If one is stuck (a dead phone, someone wandered off), settle it.</p>
+        <ul class="list">${st.hostBattles.map((b) => `<li><span>${b.names.map(esc).join(' vs ')}</span><button class="small ghost" data-act="forceResolve" data-id="${b.id}">Settle now</button></li>`).join('')}</ul></div>` : ''}
       <div class="row"><button class="ghost" data-act="print">Print codes</button><button class="danger" data-act="end">End game</button></div>` : ''}`;
   app.insertAdjacentHTML('beforeend', debugPanel(st));
   tickTimers();

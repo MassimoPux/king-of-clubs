@@ -673,6 +673,13 @@ class Game {
       v.iRequestedPause = this.pauseRequests.has(me.id);
       v.iRequestedResume = this.resumeRequests.has(me.id);
       v.lastResult = me.lastResult || null;
+      // A playing host can settle stuck battles; they see names only, no points.
+      if (v.isHost) {
+        v.hostBattles = [...this.battles.values()].map((b) => ({
+          id: b.id,
+          names: TEAMS.map((t) => b.sides[t].map((id) => this.players.get(id)?.name).filter(Boolean).join(' + ')),
+        }));
+      }
       const b = me.battleId && this.battles.get(me.battleId);
       if (b) v.battle = this.battleView(b);
     } else if (sess.kind === 'host') {
