@@ -64,7 +64,7 @@ Game state is kept in memory. If you redeploy during a game, that game is lost.
 
 ## Changing the rules
 
-Every number is in `RULES` at the top of `game.js`, including the item codes (don't change those unless you reprint the cards), the steal amount, base bonus, item values, the hand-holding join window and the base cooldown.
+Every number is in `RULES` at the top of `game.js`, including the item codes (don't change those unless you reprint the cards), the steal amount, base bonus, item values and the base raid cooldown.
 
 ## Files
 
