@@ -249,7 +249,16 @@ function renderLobby(app, st) {
         <button class="ghost" data-act="print">Print item & badge codes</button>
         <div class="spacer"></div>
         <button class="big" data-act="start">Start game</button>
-      </div>` : `<p class="center muted" style="margin-top:20px">Waiting for the host to start…</p>`}
+      </div>
+      ${st.debug ? `<div class="card debug">
+        <b>🛠 Debug mode</b>
+        <p class="muted small">No one else can join. Add bots to both teams, start, then control every player from the debug panel.</p>
+        <div class="dbg-row">
+          <button class="small red-btn" data-act="addBot" data-team="red">+ Red bot</button>
+          <button class="small blue-btn" data-act="addBot" data-team="blue">+ Blue bot</button>
+          <button class="small ghost" data-act="debugToggle">Turn debug off</button>
+        </div>
+      </div>` : st.canDebug ? `<button class="ghost" data-act="debugToggle">🛠 Debug mode (test on your own)</button>` : ''}` : `<p class="center muted" style="margin-top:20px">Waiting for the host to start…</p>`}
     <div class="spacer"></div>
     <button class="danger" data-act="leave">Leave game</button>`;
   const m = $('#minutes');
@@ -346,6 +355,7 @@ function renderPlayerGame(app, st) {
     ${pauseControls(st)}
     ${st.isHost ? `<h3>Host</h3>
       <div class="row"><button class="ghost" data-act="print">Print codes</button><button class="danger" data-act="end">End game</button></div>` : ''}`;
+  app.insertAdjacentHTML('beforeend', debugPanel(st));
   tickTimers();
 }
 
@@ -372,6 +382,7 @@ function renderHostGame(app, st) {
     <div class="feed">${st.log.slice().reverse().map((l) => `<div>${esc(l.text)}</div>`).join('')}</div>
     <div class="spacer"></div>
     <div class="row"><button class="ghost" data-act="print">Print codes</button><button class="danger" data-act="end">End game</button></div>`;
+  app.insertAdjacentHTML('beforeend', debugPanel(st));
   tickTimers();
 }
 
@@ -515,6 +526,54 @@ async function submitScan(txt) {
 
 // ---------- clicks ----------
 
+// ---------- debug panel (host testing alone) ----------
+
+function debugPanel(st) {
+  if (!st.debug || !st.debugInfo) return '';
+  const d = st.debugInfo;
+  if (!d.players.some((p) => p.id === S.actAs)) S.actAs = st.me?.id || d.players[0]?.id;
+  const me = d.players.find((p) => p.id === S.actAs);
+  if (!me) return '';
+  const btn = (label, action, cls = 'ghost') =>
+    `<button class="small ${cls}" data-act="dbg" data-action="${esc(JSON.stringify(action))}">${esc(label)}</button>`;
+  const status = (p) => (p.eliminated ? 'out' : p.inBattle ? 'battle' : p.active ? 'active' : 'inactive');
+  const enemies = d.players.filter((p) => p.team !== me.team && !p.eliminated);
+  const mates = d.players.filter((p) => p.team === me.team && p.id !== me.id && p.inBattle);
+  const items = st.host.items.filter((i) => !i.found);
+  let actions = '';
+  if (me.eliminated) actions = '<p class="muted small">Eliminated. Pick someone else.</p>';
+  else if (st.paused) {
+    actions = `<div class="dbg-row">${btn('Vote to resume', { type: 'requestResume' }, 'gold')}</div>`;
+  } else {
+    actions = `
+      ${me.inBattle ? `<div class="dbg-row">${btn('Fight now', { type: 'resolveNow' }, 'gold')}${btn("I'm touching my base", { type: 'onBase' }, 'gold')}</div>` : ''}
+      <p class="muted small">Tag an enemy</p>
+      <div class="dbg-row">${enemies.map((e) => btn(`${e.name} (${fmt(e.points)})`, { type: 'scan', code: e.code }, e.team + '-btn')).join('') || '<span class="muted small">No one left.</span>'}</div>
+      ${mates.length ? `<p class="muted small">Hold hands with a teammate in a battle</p>
+      <div class="dbg-row">${mates.map((m) => btn(m.name, { type: 'scan', code: m.code })).join('')}</div>` : ''}
+      <p class="muted small">Base</p>
+      <div class="dbg-row">${btn('Back at base', { type: 'atBase' })}${btn('Raided enemy base', { type: 'raid' })}</div>
+      ${items.length ? `<p class="muted small">Collect an item</p>
+      <div class="dbg-row">${items.map((i) => btn('♣ ' + fmt(i.value), { type: 'scan', code: i.code })).join('')}</div>` : ''}
+      <div class="dbg-row" style="margin-top:8px">${btn('Request pause', { type: 'requestPause' })}</div>`;
+  }
+  return `<div class="card debug" style="margin-top:22px">
+    <h2>🛠 Debug</h2>
+    <p class="muted small">Only you see this. Pick a player, then act as them.</p>
+    <div class="dbg-row">${d.players.map((p) => `<button class="small chip-btn ${p.team}-line ${p.id === me.id ? 'on' : ''}" data-act="dbgAs" data-id="${p.id}">${esc(p.name)} · ${fmt(p.points)} · ${status(p)}</button>`).join('')}</div>
+    <h3 style="margin-top:14px">Acting as ${esc(me.name)}</h3>
+    ${actions}
+    ${d.battles.map((b) => `<p class="small">⚔ ${b.sides.red.names.map(esc).join(' + ')} (${fmt(b.sides.red.total)}) vs ${b.sides.blue.names.map(esc).join(' + ')} (${fmt(b.sides.blue.total)}) · <span data-until="${b.resolveAt}" data-secs></span></p>`).join('')}
+    <h3 style="margin-top:14px">Clock</h3>
+    <div class="dbg-row">
+      <button class="small ghost" data-act="dbgSkip" data-ms="60000">Skip 1 min</button>
+      <button class="small ghost" data-act="dbgSkip" data-end="1">Skip to last 10s</button>
+    </div>
+    <h3 style="margin-top:14px">Log</h3>
+    <div class="feed">${d.log.slice().reverse().map((l) => `<div>${esc(l.text)}</div>`).join('')}</div>
+  </div>`;
+}
+
 const handlers = {
   tab: (el) => { S.homeTab = el.dataset.tab; render(); },
   switch: () => act('setTeam', { team: other(S.state.me.team) }),
@@ -550,6 +609,11 @@ const handlers = {
   resume: () => act('resume'),
   requestPause: () => act('requestPause'),
   requestResume: () => act('requestResume'),
+  debugToggle: () => act('debugToggle'),
+  addBot: (el) => act('debugAddBot', { team: el.dataset.team }),
+  dbg: (el) => act('debugAs', { playerId: S.actAs, action: JSON.parse(el.dataset.action) }),
+  dbgAs: (el) => { S.actAs = el.dataset.id; render(); },
+  dbgSkip: (el) => act('debugSkip', el.dataset.end ? { toEnd: true } : { ms: Number(el.dataset.ms) }),
   onBase: () => act('onBase'),
 };
 

@@ -36,6 +36,10 @@ A real-life team tag game inspired by the King of Clubs game in *Alice in Border
 
 **Hidden info:** everyone sees a live scoreboard of both team totals. Individual enemy points stay secret until the game ends.
 
+## Debug mode (testing on your own)
+
+When the host is alone in the lobby, they can turn on **🛠 Debug mode**. Nobody else can join, and the host can add Red and Blue bots. Once the game starts, a debug panel lets the host pick any player and act as them: tag an enemy, hold hands, tap Fight now or I'm touching my base, use the base buttons, collect items, and request or vote on pauses. It can also skip the clock ahead and shows every player's points and a live log. Turning debug off removes the bots.
+
 ## Running it
 
 It needs no npm packages, just Node 18 or newer.

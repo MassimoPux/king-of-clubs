@@ -44,6 +44,16 @@ button, .btn {
 button:active { transform: scale(.98); }
 button.ghost { background: transparent; color: var(--text); border: 1px solid var(--line); }
 button.team { background: var(--team); color: #fff; }
+button.red-btn { background: var(--red); color: #fff; }
+button.blue-btn { background: var(--blue); color: #fff; }
+.debug { border: 1px dashed #8b6cf0; }
+.debug h2 { color: #b59cff; }
+.dbg-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.dbg-row button { width: auto; }
+button.chip-btn { background: var(--card2); color: var(--text); border: 2px solid transparent; font-weight: 600; }
+button.chip-btn.red-line { border-left: 4px solid var(--red); }
+button.chip-btn.blue-line { border-left: 4px solid var(--blue); }
+button.chip-btn.on { border-color: #b59cff; }
 button.gold { background: var(--gold); color: #1a1400; }
 button.danger { background: transparent; color: var(--red); border: 1px solid #4a2023; }
 button.small { padding: 8px 10px; font-size: 13px; width: auto; }

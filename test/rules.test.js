@@ -243,4 +243,41 @@ test('players resume by vote once at least 75% of remaining players agree', () =
   assert.throws(() => g.handle(s.A, { type: 'requestResume' }, 4100), /not paused/);
 });
 
+test('debug mode: host alone adds bots and plays every role', () => {
+  const g = new Game('1', 0);
+  const host = g.createHost('Solo', true).secret;
+  g.handle(host, { type: 'debugToggle' }, 0);
+  assert.throws(() => g.addPlayer('Friend', 'red'), /debug test game/);
+  g.handle(host, { type: 'debugAddBot', team: 'blue' }, 0);
+  g.handle(host, { type: 'debugAddBot', team: 'blue' }, 0);
+  g.handle(host, { type: 'start' }, 0);
+  const [b1, b2] = g.teamPlayers('blue');
+  const solo = g.teamPlayers('red')[0];
+  g.handle(host, { type: 'debugAs', playerId: b1.id, action: { type: 'scan', code: g.items[5].code } }, 500); // +3000
+  // a bot tags the host, the second bot holds hands
+  g.handle(host, { type: 'debugAs', playerId: b1.id, action: { type: 'scan', code: solo.code } }, 1000);
+  g.handle(host, { type: 'debugAs', playerId: b2.id, action: { type: 'scan', code: b1.code } }, 1100);
+  g.handle(host, { type: 'debugAs', playerId: b1.id, action: { type: 'resolveNow' } }, 1200);
+  assert.strictEqual(solo.points, 9500);
+  assert.deepStrictEqual([b1.points, b2.points], [8250, 5250]);
+  assert.throws(() => g.handle(host, { type: 'debugAs', playerId: b1.id, action: { type: 'debugSkip' } }, 1300), /Not allowed/);
+  g.handle(host, { type: 'debugSkip', toEnd: true }, 2000);
+  assert.strictEqual(g.endsAt - 2000, 10000);
+  g.tick(g.endsAt);
+  assert.strictEqual(g.result.winner, 'blue');
+});
+
+test('debug mode is refused when someone else is in the lobby, and is host-only', () => {
+  const g = new Game('1', 0);
+  const host = g.createHost('Solo', true).secret;
+  const friend = g.addPlayer('Friend', 'blue').secret;
+  assert.throws(() => g.handle(friend, { type: 'debugToggle' }), /Only the host/);
+  assert.throws(() => g.handle(host, { type: 'debugToggle' }), /no one else/);
+  g.handle(friend, { type: 'leave' });
+  g.handle(host, { type: 'debugToggle' });
+  g.handle(host, { type: 'debugAddBot', team: 'blue' });
+  g.handle(host, { type: 'debugToggle' });
+  assert.strictEqual(g.players.size, 1, 'bots removed when debug is turned off');
+});
+
 console.log(`\n${passed} passed`);

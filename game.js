@@ -61,6 +61,8 @@ class Game {
     this.pausedAt = null;
     this.pauseRequests = new Set();
     this.resumeRequests = new Set();
+    this.debug = false;
+    this.botCount = 0;
     this.nextEventId = 1;
     this.touched = now;
   }
@@ -84,8 +86,9 @@ class Game {
     return { secret };
   }
 
-  addPlayer(name, team) {
+  addPlayer(name, team, bot = false) {
     if (this.phase !== 'lobby') fail('This game has already started.');
+    if (this.debug && !bot) fail('This is a debug test game. Ask the host to turn debug mode off.');
     name = String(name || '').trim().slice(0, 20);
     if (!name) fail('Enter a name.');
     for (const p of this.players.values()) {
@@ -96,7 +99,7 @@ class Game {
     do { id = randStr(6); } while (this.players.has(id));
     const code = this.newCode('P');
     const player = {
-      id, name, team, code, points: 0, active: true, eliminated: false,
+      id, name, team, code, bot, points: 0, active: true, eliminated: false,
       battleId: null, lastBaseClaim: -Infinity, events: [],
     };
     this.players.set(id, player);
@@ -223,6 +226,48 @@ class Game {
         if (count >= needed) { this.pause(now, 'Paused: enough players asked for a pause.'); return { broadcast: true }; }
         this.record(`${me.name} asked for a pause (${count}/${needed}).`);
         return { broadcast: true, message: `Pause requested (${count}/${needed}).` };
+      }
+      // ----- debug mode: one person testing the whole game alone -----
+      case 'debugToggle': {
+        host(); phase('lobby');
+        if (!this.debug) {
+          const others = [...this.players.values()].filter((p) => p.id !== this.hostId && !p.bot);
+          if (others.length) fail('Debug mode only works when no one else is in the lobby.');
+          this.debug = true;
+          this.record('Debug mode on.');
+          return { broadcast: true, message: 'Debug mode on. Add bots to fill the teams.' };
+        }
+        for (const p of [...this.players.values()]) if (p.bot) this.removePlayer(p.id);
+        this.debug = false;
+        this.botCount = 0;
+        return { broadcast: true, message: 'Debug mode off. Bots removed.' };
+      }
+      case 'debugAddBot':
+        host(); phase('lobby');
+        if (!this.debug) fail('Debug mode is off.');
+        this.addPlayer(`Bot ${++this.botCount}`, body.team, true);
+        return { broadcast: true };
+      case 'debugAs': {
+        // Run any player action as if that player had done it.
+        host();
+        if (!this.debug) fail('Debug mode is off.');
+        const target = this.players.get(body.playerId);
+        if (!target) fail('Player not found.');
+        const action = body.action || {};
+        if (String(action.type).startsWith('debug')) fail('Not allowed.');
+        const targetSecret = [...this.sessions].find(([, v]) => v.kind === 'player' && v.id === target.id)?.[0];
+        if (!targetSecret) fail('Player session not found.');
+        const out = this.handle(targetSecret, action, now);
+        return { broadcast: true, message: out.message ? `${target.name}: ${out.message}` : null };
+      }
+      case 'debugSkip': {
+        host(); phase('running');
+        if (!this.debug) fail('Debug mode is off.');
+        if (this.paused) fail('Resume the game first.');
+        const left = this.endsAt - now;
+        const skip = body.toEnd ? Math.max(0, left - 10000) : Math.min(Math.max(0, left - 1000), Number(body.ms) || 60000);
+        this.endsAt -= skip;
+        return { broadcast: true, message: `Skipped ${Math.round(skip / 1000)}s.` };
       }
       case 'requestResume': {
         needPlayer(); phase('running');
@@ -569,6 +614,15 @@ class Game {
       v.items = this.items.map((i) => ({ value: i.value, foundBy: i.foundBy && this.players.get(i.foundBy)?.name }));
     }
     if (v.isHost) v.host = this.hostExtras();
+    v.debug = this.debug;
+    if (this.debug && v.isHost) {
+      v.debugInfo = {
+        players: [...this.players.values()].map((p) => ({ ...this.publicPlayer(p, true), code: p.code, bot: p.bot })),
+        battles: [...this.battles.values()].map((b) => this.battleView(b, null)),
+        log: this.log.slice(-10),
+      };
+    }
+    v.canDebug = this.phase === 'lobby' && v.isHost && ![...this.players.values()].some((p) => p.id !== this.hostId && !p.bot);
 
     if (sess.kind === 'player') {
       const me = this.players.get(sess.id);
