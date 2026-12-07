@@ -35,8 +35,8 @@ async function view(game, secret) {
     assert.ok(version && version !== '__VERSION__', 'page carries the app version');
     assert.ok(page.includes('/app.js?v=' + version));
     const host = await post('/api/create', { name: 'Host', plays: false });
-    const a = await post('/api/join', { game: host.game, name: 'Arisu', team: 'red' });
-    const b = await post('/api/join', { game: host.game, name: 'Usagi', team: 'blue' });
+    const a = await post('/api/join', { game: host.game, name: 'Arisu', team: 'orange' });
+    const b = await post('/api/join', { game: host.game, name: 'Usagi', team: 'teal' });
     await assert.rejects(post('/api/join', { game: host.game, name: 'arisu' }), /taken/);
     await assert.rejects(post('/api/action', { game: host.game, secret: a.secret, type: 'start' }), /Only the host/);
     await post('/api/action', { game: host.game, secret: host.secret, type: 'start' });
@@ -59,7 +59,7 @@ async function view(game, secret) {
 
     await post('/api/action', { game: host.game, secret: host.secret, type: 'end' });
     const end = await view(host.game, b.secret);
-    assert.strictEqual(end.result.winner, 'red');
+    assert.strictEqual(end.result.winner, 'orange');
     console.log('Server end-to-end: ✓ version stamp, create, join, item, battle, hidden scores, end');
   } catch (e) {
     console.error('Server end-to-end: ✗', e);

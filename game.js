@@ -13,9 +13,9 @@ const RULES = {
   defaultMinutes: 30,
 };
 
-const TEAMS = ['red', 'blue'];
-const TEAM_NAMES = { red: 'Red', blue: 'Blue' };
-const other = (t) => (t === 'red' ? 'blue' : 'red');
+const TEAMS = ['orange', 'teal'];
+const TEAM_NAMES = { orange: 'Orange', teal: 'Teal' };
+const other = (t) => (t === 'orange' ? 'teal' : 'orange');
 const ALPHA = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
 function randStr(n) {
@@ -95,7 +95,7 @@ class Game {
     for (const p of this.players.values()) {
       if (p.name.toLowerCase() === name.toLowerCase()) fail('That name is taken in this game.');
     }
-    if (!TEAMS.includes(team)) team = this.teamSize('red') <= this.teamSize('blue') ? 'red' : 'blue';
+    if (!TEAMS.includes(team)) team = this.teamSize('orange') <= this.teamSize('teal') ? 'orange' : 'teal';
     let id;
     do { id = randStr(6); } while (this.players.has(id));
     const code = this.newCode('P');
@@ -198,7 +198,7 @@ class Game {
         if (!b) fail('You are not in a battle.');
         if (b.ready.has(me.id)) { if (body.type === 'ready') b.ready.delete(me.id); }
         else b.ready.add(me.id);
-        const everyone = [...b.sides.red, ...b.sides.blue];
+        const everyone = [...b.sides.orange, ...b.sides.teal];
         if (everyone.every((id) => b.ready.has(id))) this.resolveBattle(b, now);
         return { broadcast: true };
       }
@@ -393,7 +393,7 @@ class Game {
       if (!me.active) fail('You are inactive. Touch your base before joining a battle.');
       theirBattle.sides[me.team].push(me.id);
       me.battleId = theirBattle.id;
-      for (const id of [...theirBattle.sides.red, ...theirBattle.sides.blue]) {
+      for (const id of [...theirBattle.sides.orange, ...theirBattle.sides.teal]) {
         const p = this.players.get(id);
         if (p !== me) this.notify(p, `${me.name} joined the battle with ${them.name}.`, 'battle');
       }
@@ -406,7 +406,7 @@ class Game {
     if (!them.active) fail(`${them.name} is inactive. You can't battle them.`);
 
     const id = randStr(8);
-    const b = { id, sides: { red: [], blue: [] }, ready: new Set(), initiator: me.id, startedAt: now };
+    const b = { id, sides: { orange: [], teal: [] }, ready: new Set(), initiator: me.id, startedAt: now };
     b.sides[me.team].push(me.id);
     b.sides[them.team].push(them.id);
     this.battles.set(id, b);
@@ -457,17 +457,17 @@ class Game {
   resolveBattle(b, now) {
     this.battles.delete(b.id);
     const side = (t) => b.sides[t].map((id) => this.players.get(id)).filter(Boolean);
-    const red = side('red');
-    const blue = side('blue');
+    const orange = side('orange');
+    const teal = side('teal');
     const sum = (list) => list.reduce((a, p) => a + p.points, 0);
-    const rs = sum(red);
-    const bs = sum(blue);
-    const all = [...red, ...blue];
+    const rs = sum(orange);
+    const bs = sum(teal);
+    const all = [...orange, ...teal];
     const sideInfo = (list, total) => ({ lead: list[0]?.name, hands: list.slice(1).map((p) => p.name), total });
-    const sides = { red: sideInfo(red, rs), blue: sideInfo(blue, bs) };
+    const sides = { orange: sideInfo(orange, rs), teal: sideInfo(teal, bs) };
     for (const p of all) { p.battleId = null; p.active = false; }
     const names = (list) => list.map((p) => p.name).join(' + ');
-    const summary = `${names(red)} (${fmt(rs)}) vs ${names(blue)} (${fmt(bs)})`;
+    const summary = `${names(orange)} (${fmt(rs)}) vs ${names(teal)} (${fmt(bs)})`;
 
     if (rs === bs) {
       for (const p of all) this.notify(p, `Tie: ${summary}. No points change.`, 'result');
@@ -475,7 +475,7 @@ class Game {
       this.saveResult('tie', sides, null, all.map((p) => ({ id: p.id, name: p.name, team: p.team, delta: 0, eliminated: false })));
       return;
     }
-    const [winners, losers] = rs > bs ? [red, blue] : [blue, red];
+    const [winners, losers] = rs > bs ? [orange, teal] : [teal, orange];
     const gains = split(RULES.battleSteal, winners.length);
     const losses = split(RULES.battleSteal, losers.length);
     winners.forEach((p, i) => {
@@ -569,8 +569,8 @@ class Game {
     this.pauseRequests.clear();
     for (const p of this.players.values()) p.battleId = null;
     this.battles.clear();
-    const totals = { red: this.teamTotal('red'), blue: this.teamTotal('blue') };
-    if (!winner) winner = totals.red === totals.blue ? null : totals.red > totals.blue ? 'red' : 'blue';
+    const totals = { orange: this.teamTotal('orange'), teal: this.teamTotal('teal') };
+    if (!winner) winner = totals.orange === totals.teal ? null : totals.orange > totals.teal ? 'orange' : 'teal';
     this.phase = 'over';
     this.result = { reason, winner, totals, endedAt: now };
     this.record(winner ? `${TEAM_NAMES[winner]} wins!` : "It's a draw.");
@@ -645,7 +645,7 @@ class Game {
       paused: this.paused, pausedAt: this.pausedAt,
       pause: this.phase === 'running' ? this.pauseVotes() : null,
       resumeVote: this.paused ? this.resumeVotes() : null,
-      totals: { red: this.teamTotal('red'), blue: this.teamTotal('blue') },
+      totals: { orange: this.teamTotal('orange'), teal: this.teamTotal('teal') },
     };
     if (over) {
       v.finalPlayers = [...this.players.values()].map((p) => this.publicPlayer(p, true));

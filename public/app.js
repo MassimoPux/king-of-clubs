@@ -4,8 +4,10 @@
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (n) => Math.round(n).toLocaleString('en-AU');
-const TEAM = { red: 'Red', blue: 'Blue' };
-const other = (t) => (t === 'red' ? 'blue' : 'red');
+const TEAM = { orange: 'Orange', teal: 'Teal' };
+const other = (t) => (t === 'orange' ? 'teal' : 'orange');
+// The club glyph, drawn as vector art (see the <symbol> in index.html).
+const club = (cls = '') => `<svg class="club ${cls}" viewBox="0 0 100 100" aria-hidden="true"><use href="#club"/></svg>`;
 
 const S = {
   sess: loadSess(), state: null, offset: 0, es: null, seenEvent: 0,
@@ -70,7 +72,9 @@ function connect() {
     if (reloadIfOutdated(st.version)) return;
     S.offset = st.serverNow - Date.now();
     const first = !S.state;
+    const prevPhase = S.state?.phase;
     S.state = st;
+    if (!first && prevPhase === 'lobby' && st.phase === 'running') playReveal(st);
     setConn(true);
     handleEvents(st, first);
     handleResult(st, first);
@@ -153,9 +157,10 @@ function renderHome(app) {
   const tab = S.homeTab;
   app.innerHTML = `
     <div class="brand">
-      <div class="suit">♣</div>
+      ${club()}
       <h1>King of Clubs</h1>
-      <p class="muted">Real-life team tag. Steal points, raid bases, survive.</p>
+      <div class="jp">クラブのキング</div>
+      <p class="muted" style="margin-top:12px">Real-life team tag. Steal points, raid bases, survive.</p>
     </div>
     <div class="seg" style="margin-top:18px">
       <button data-act="tab" data-tab="join" class="${tab === 'join' ? 'on' : ''}">Join</button>
@@ -168,7 +173,7 @@ function renderHome(app) {
       <label>Your name</label>
       <input name="name" maxlength="20" placeholder="Arisu" autocomplete="nickname" required>
       <label>Team</label>
-      <select name="team"><option value="">Auto (balance teams)</option><option value="red">Red</option><option value="blue">Blue</option></select>
+      <select name="team"><option value="">Auto (balance teams)</option><option value="orange">Orange</option><option value="teal">Teal</option></select>
       <div class="spacer"></div>
       <button>Join game</button>
     </form>
@@ -215,7 +220,7 @@ function playerRow(p, { points = false, kick = false, adjust = false } = {}) {
   const status = p.eliminated ? 'out' : p.inBattle ? 'battle' : !p.active ? 'inactive' : '';
   return `<li>
     <span><span class="dot ${dot}"></span><span class="${p.eliminated ? 'out-name' : ''}">${esc(p.name)}</span>
-      ${status ? `<span class="tag"> ${status}</span>` : ''}</span>
+      ${status ? `<span class="tag ${status === 'battle' ? 'battle-tag' : status === 'out' ? 'out-tag' : ''}"> ${status}</span>` : ''}</span>
     <span class="row" style="flex:0 0 auto">
       ${points ? `<span class="pts">${fmt(p.points)}</span>` : ''}
       ${kick ? `<button class="small danger" data-act="kick" data-id="${p.id}">✕</button>` : ''}
@@ -246,7 +251,7 @@ function renderLobby(app, st) {
       <div class="gamecode">${esc(st.game)}</div>
       <p class="muted small">Everyone joins at this site with this code.</p>
     </div>
-    <div class="teams stack">${teamCard('red')}${teamCard('blue')}</div>
+    <div class="teams stack">${teamCard('orange')}${teamCard('teal')}</div>
     ${me ? `
       <div class="spacer"></div>
       <div class="row">
@@ -268,8 +273,8 @@ function renderLobby(app, st) {
         <b>🛠 Debug mode</b>
         <p class="muted small">No one else can join. Add bots to both teams, start, then control every player from the debug panel.</p>
         <div class="dbg-row">
-          <button class="small red-btn" data-act="addBot" data-team="red">+ Red bot</button>
-          <button class="small blue-btn" data-act="addBot" data-team="blue">+ Blue bot</button>
+          <button class="small orange-btn" data-act="addBot" data-team="orange">+ Orange bot</button>
+          <button class="small teal-btn" data-act="addBot" data-team="teal">+ Teal bot</button>
           <button class="small ghost" data-act="debugToggle">Turn debug off</button>
         </div>
       </div>` : st.canDebug ? `<button class="ghost" data-act="debugToggle">🛠 Debug mode (test on your own)</button>` : ''}` : `<p class="center muted" style="margin-top:20px">Waiting for the host to start…</p>`}
@@ -286,7 +291,7 @@ function timerHtml(st) {
 function totalsHtml(st) {
   const mine = st.me?.team;
   const cell = (t) => `<div class="${t}"><div class="muted small">${TEAM[t]}${t === mine ? ' (you)' : ''}</div><div class="n">${fmt(st.totals[t])}</div></div>`;
-  return `<div class="card totals">${cell('red')}${cell('blue')}</div>`;
+  return `<div class="card totals">${cell('orange')}${cell('teal')}</div>`;
 }
 
 function pausedBanner(st) {
@@ -294,8 +299,8 @@ function pausedBanner(st) {
   return `<div class="card paused center">
     <h2>⏸ Game paused</h2>
     <p class="muted small">The clock is frozen and nobody can ready up.</p>
-    ${st.isHost ? '<button class="gold big" data-act="resume">Resume game</button>' : ''}
-    ${st.me && !st.me.eliminated ? `<div class="spacer"></div><button class="${st.isHost ? 'ghost' : 'gold big'}" data-act="requestResume">${st.iRequestedResume ? 'Cancel resume vote' : 'Vote to resume'} · ${st.resumeVote.count}/${st.resumeVote.needed}</button>
+    ${st.isHost ? '<button class="big" data-act="resume">Resume game</button>' : ''}
+    ${st.me && !st.me.eliminated ? `<div class="spacer"></div><button class="${st.isHost ? 'ghost' : 'big'}" data-act="requestResume">${st.iRequestedResume ? 'Cancel resume vote' : 'Vote to resume'} · ${st.resumeVote.count}/${st.resumeVote.needed}</button>
       <p class="muted small">Resumes when ${st.resumeVote.needed} players vote, or when the host resumes.</p>` : ''}
     ${st.role === 'host' && st.resumeVote.count ? `<p class="muted small">Resume votes: ${st.resumeVote.count}/${st.resumeVote.needed}</p>` : ''}
   </div>`;
@@ -336,7 +341,7 @@ function renderPlayerGame(app, st) {
     : 'Tag an enemy, then scan their code.';
   let battle = '';
   if (b) {
-    const all = [...b.sides.red.players, ...b.sides.blue.players];
+    const all = [...b.sides.orange.players, ...b.sides.teal.players];
     const readyCount = all.filter((p) => p.ready).length;
     const iAmReady = all.find((p) => p.id === me.id)?.ready;
     battle = `<div class="card battle">
@@ -344,9 +349,10 @@ function renderPlayerGame(app, st) {
       ${battleVersus(b, me.team, me.id)}
       <p class="small">Holding hands? Teammates scan <b>${esc(b.sides[me.team].lead)}</b>'s code to join your side.</p>
       <div ${st.paused ? 'hidden' : ''}>
-        <button class="${iAmReady ? 'ghost' : 'gold'} big" data-act="ready">${iAmReady ? '✓ Ready · tap to undo' : 'Ready'}</button>
+        <button class="${iAmReady ? 'plasma-line' : 'plasma'} big" data-act="ready">${iAmReady ? '✓ Ready · tap to undo' : 'Ready'}</button>
         <p class="muted small center">The battle settles when all ${all.length} are ready (${readyCount}/${all.length}).</p>
-        <button class="ghost" data-act="onBase">I'm touching my base</button>
+        <div class="spacer"></div>
+        <button class="plasma-line" data-act="onBase">∞ I'm touching my base</button>
       </div>
     </div>`;
   }
@@ -354,11 +360,14 @@ function renderPlayerGame(app, st) {
     <div class="topbar"><span class="chip ${me.team}">${TEAM[me.team]}</span>${timerHtml(st)}</div>
     ${pausedBanner(st)}
     ${totalsHtml(st)}
-    <div class="card status ${cls}">
-      <div class="name">${esc(me.name)}</div>
-      <div class="points">${fmt(me.points)}</div>
-      <div class="state">${stateText}</div>
-      <p class="muted small">${hint}</p>
+    <div class="band ${cls}">
+      <div class="lcd">
+        <div class="who"><span>${esc(me.name)}</span><span>${TEAM[me.team]}</span></div>
+        <div class="points">${fmt(me.points)}</div>
+        <div class="unit">PTS</div>
+        <div class="state">${stateText}</div>
+        <div class="hint">${hint}</div>
+      </div>
     </div>
     ${battle}
     ${me.eliminated || st.paused ? '' : `<div class="row">
@@ -366,7 +375,7 @@ function renderPlayerGame(app, st) {
       <button class="ghost big" data-act="mycode">My code</button>
     </div>
     <div class="row" style="margin-top:10px">
-      ${!me.active && !b ? '<button class="gold" data-act="atBase">Back at base</button>' : ''}
+      ${!me.active && !b ? '<button class="plasma" data-act="atBase">Back at base</button>' : ''}
       ${me.active && !b ? '<button class="ghost" data-act="raid">Raided enemy base</button>' : ''}
     </div>`}
     <h3>${TEAM[me.team]} team · ${fmt(st.teamTotal)}</h3>
@@ -392,14 +401,14 @@ function renderHostGame(app, st) {
     ${pauseControls(st)}
     ${!st.paused && st.pause.count ? `<p class="muted small center">Pause requests: ${st.pause.count}/${st.pause.needed}</p>` : ''}
     ${st.battles.map((b) => `<div class="card battle">
-      ${battleVersus(b, 'red')}
+      ${battleVersus(b, 'orange')}
       ${st.paused ? '' : `<button class="ghost" data-act="forceResolve" data-id="${b.id}">Settle now</button>`}
     </div>`).join('')}
     <div class="teams">
-      ${['red', 'blue'].map((t) => `<div class="card ${t}"><h2>${TEAM[t]}</h2><ul class="list">${byTeam(t).map((p) => playerRow(p, { points: true, adjust: true })).join('')}</ul></div>`).join('')}
+      ${['orange', 'teal'].map((t) => `<div class="card ${t}"><h2>${TEAM[t]}</h2><ul class="list">${byTeam(t).map((p) => playerRow(p, { points: true, adjust: true })).join('')}</ul></div>`).join('')}
     </div>
     <h3>Items</h3>
-    <div class="card"><ul class="list">${st.host.items.map((i) => `<li><span>♣ ${fmt(i.value)}</span><span class="muted">${i.found ? esc(i.foundBy) : 'hidden'}</span></li>`).join('')}</ul></div>
+    <div class="card"><ul class="list">${st.host.items.map((i) => `<li><span>${club()} ${fmt(i.value)}</span><span class="muted">${i.found ? esc(i.foundBy) : 'hidden'}</span></li>`).join('')}</ul></div>
     <h3>Log</h3>
     <div class="feed">${st.log.slice().reverse().map((l) => `<div>${esc(l.text)}</div>`).join('')}</div>
     <div class="spacer"></div>
@@ -412,20 +421,22 @@ function renderResults(app, st) {
   const r = st.result;
   const why = { time: 'Time ran out.', elimination: 'The other team was wiped out.', host: 'The host ended the game.' }[r.reason] || '';
   const meTeam = st.me?.team;
-  const title = !r.winner ? "It's a draw" : `${TEAM[r.winner]} wins`;
-  const sub = meTeam && r.winner ? (meTeam === r.winner ? 'Your team survived.' : 'Game over.') : '';
+  // Players get the show's verdict; spectators just see who won.
+  const verdict = !r.winner ? 'Draw' : !meTeam ? `${TEAM[r.winner]} wins` : meTeam === r.winner ? 'Game clear' : 'Game over';
+  const tone = !r.winner || !meTeam ? 'clear' : meTeam === r.winner ? 'clear' : 'over';
+  const who = r.winner && meTeam ? `<div class="who ${r.winner}">${TEAM[r.winner]} wins</div>` : '';
   const byTeam = (t) => st.finalPlayers.filter((p) => p.team === t).sort((a, b) => b.points - a.points);
   app.innerHTML = `
-    <div class="banner ${r.winner || ''}"><div class="suit">♣</div><h1>${title}</h1><p class="muted">${why} ${sub}</p></div>
+    <div class="banner ${tone}">${club()}<h1>${verdict}</h1>${who}<p class="muted">${why}</p></div>
     <div class="card totals">
-      <div class="red"><div class="muted small">Red</div><div class="n">${fmt(r.totals.red)}</div></div>
-      <div class="blue"><div class="muted small">Blue</div><div class="n">${fmt(r.totals.blue)}</div></div>
+      <div class="orange"><div class="muted small">Orange</div><div class="n">${fmt(r.totals.orange)}</div></div>
+      <div class="teal"><div class="muted small">Teal</div><div class="n">${fmt(r.totals.teal)}</div></div>
     </div>
     <div class="teams">
-      ${['red', 'blue'].map((t) => `<div class="card ${t}"><h2>${TEAM[t]}</h2><ul class="list">${byTeam(t).map((p) => playerRow(p, { points: true })).join('')}</ul></div>`).join('')}
+      ${['orange', 'teal'].map((t) => `<div class="card ${t}"><h2>${TEAM[t]}</h2><ul class="list">${byTeam(t).map((p) => playerRow(p, { points: true })).join('')}</ul></div>`).join('')}
     </div>
     <h3>Items</h3>
-    <div class="card"><ul class="list">${st.items.map((i) => `<li><span>♣ ${fmt(i.value)}</span><span class="muted">${i.foundBy ? esc(i.foundBy) : 'never found'}</span></li>`).join('')}</ul></div>
+    <div class="card"><ul class="list">${st.items.map((i) => `<li><span>${club()} ${fmt(i.value)}</span><span class="muted">${i.foundBy ? esc(i.foundBy) : 'never found'}</span></li>`).join('')}</ul></div>
     <button data-act="leave">New game</button>`;
 }
 
@@ -467,7 +478,7 @@ function openSplit() {
     const sum = [...form.querySelectorAll('input')].reduce((a, i) => a + (Number(i.value) || 0), 0);
     const el = $('#split-sum');
     el.textContent = fmt(sum) + ' / ' + fmt(st.rules.teamPoints);
-    el.style.color = sum === st.rules.teamPoints ? 'var(--green)' : 'var(--red)';
+    el.style.color = sum === st.rules.teamPoints ? 'var(--plasma)' : 'var(--laser)';
   };
   form.addEventListener('input', update);
   form.addEventListener('submit', async (e) => {
@@ -488,7 +499,7 @@ function evenSplit() {
 
 function openPrint() {
   const h = S.state.host;
-  const card = (title, code, cls = '') => `<div class="print-card ${cls}"><div class="t">${title}</div>${qrSvg(code)}<div class="c">${esc(code)}</div></div>`;
+  const card = (title, code, cls = '') => `<div class="print-card ${cls}"><div class="t">${title}</div><div class="qrbox">${qrSvg(code)}</div><div class="c">${esc(code)}</div></div>`;
   openModal(`
     <div class="no-print">
       <h2>Printable codes</h2>
@@ -497,7 +508,7 @@ function openPrint() {
     </div>
     <div class="print-section">
       <h3>Items</h3>
-      <div class="print-grid">${h.items.map((i) => card('♣ ' + fmt(i.value), i.code)).join('')}</div>
+      <div class="print-grid">${h.items.map((i) => card(club() + ' ' + fmt(i.value), i.code)).join('')}</div>
     </div>
     <div>
       <h3>Player badges</h3>
@@ -567,7 +578,7 @@ function closeFx() {
 
 function playResult(r, me) {
   closeFx();
-  const first = me?.team || 'red';
+  const first = me?.team || 'orange';
   const second = other(first);
   const outcome = (t) => (r.kind === 'tie' ? 'tie' : r.winner === t ? 'win' : 'lose');
   const side = (t, pos) => {
@@ -576,7 +587,7 @@ function playResult(r, me) {
       <div class="fx-team">${TEAM[t]}</div>
       <div class="fx-lead">${esc(x.lead)}</div>
       <div class="fx-hands">${x.hands.length ? '🤝 ' + x.hands.map(esc).join(', ') : '&nbsp;'}</div>
-      <div class="fx-total" data-to="${x.total ?? ''}">${x.total === null ? '∞' : '0'}</div>
+      <div class="fx-total ${x.total === null ? 'inf' : ''}" data-to="${x.total ?? ''}">${x.total === null ? '∞' : '0'}</div>
     </div>`;
   };
   const mine = me && r.changes.find((c) => c.id === me.id);
@@ -594,7 +605,7 @@ function playResult(r, me) {
   el.dataset.act = 'closeFx';
   el.innerHTML = `<div class="fx-stage">
     ${side(first, 'a')}
-    <div class="fx-vs">VS</div>
+    <div class="fx-vs">VS<div class="fx-arc"></div></div>
     ${side(second, 'b')}
     <div class="fx-verdict ${r.kind === 'tie' ? '' : r.winner}">${verdict}<div class="fx-sub">${sub}</div></div>
     <div class="fx-changes">${changes}</div>
@@ -622,7 +633,49 @@ function playResult(r, me) {
     if (mine) buzz(r.kind === 'tie' ? 'loss' : mine.delta > 0 ? 'win' : mine.eliminated ? 'eliminated' : 'loss');
   });
   step(2300, () => el.classList.add('changes'));
-  S.fxTimer = setTimeout(closeFx, 8000);
+  if (mine?.eliminated) step(3600, () => playLaser(el, mine));
+  S.fxTimer = setTimeout(closeFx, mine?.eliminated ? 10000 : 8000);
+}
+
+// The laser from the sky: you've been eliminated.
+function playLaser(el, mine) {
+  el.classList.add('dead');
+  el.insertAdjacentHTML('beforeend', `
+    <div class="laser-flash"></div>
+    <div class="laser-beam"></div>
+    <div class="gameover"><h1>Game over</h1><p>${fmt(mine.delta)} · eliminated</p></div>`);
+  buzz('eliminated');
+}
+
+// ---------- K♣ reveal when the game starts ----------
+
+function playReveal(st) {
+  closeReveal();
+  const team = st.me?.team;
+  const el = document.createElement('div');
+  el.className = 'reveal';
+  el.dataset.act = 'closeReveal';
+  el.innerHTML = `
+    <div class="pcard">
+      <div class="idx tl">K${club()}</div>
+      <div class="pip">${club()}</div>
+      <div class="idx br">K${club()}</div>
+    </div>
+    <div class="jp">クラブのキング</div>
+    <div class="go">Game start</div>
+    <div class="meta ${team || ''}">${team ? TEAM[team] + ' team · ' : ''}${st.minutes} minutes</div>`;
+  document.body.appendChild(el);
+  requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('in')));
+  buzz('start');
+  S.revealTimer = setTimeout(closeReveal, 3600);
+}
+
+function closeReveal() {
+  clearTimeout(S.revealTimer);
+  const el = document.querySelector('.reveal');
+  if (!el) return;
+  el.classList.add('out');
+  setTimeout(() => el.remove(), 300);
 }
 
 // ---------- debug panel (host testing alone) ----------
@@ -642,10 +695,10 @@ function debugPanel(st) {
   let actions = '';
   if (me.eliminated) actions = '<p class="muted small">Eliminated. Pick someone else.</p>';
   else if (st.paused) {
-    actions = `<div class="dbg-row">${btn('Vote to resume', { type: 'requestResume' }, 'gold')}</div>`;
+    actions = `<div class="dbg-row">${btn('Vote to resume', { type: 'requestResume' })}</div>`;
   } else {
     actions = `
-      ${me.inBattle ? `<div class="dbg-row">${btn('Ready / undo', { type: 'ready' }, 'gold')}${btn("I'm touching my base", { type: 'onBase' }, 'gold')}</div>` : ''}
+      ${me.inBattle ? `<div class="dbg-row">${btn('Ready / undo', { type: 'ready' }, 'plasma')}${btn("I'm touching my base", { type: 'onBase' }, 'plasma-line')}</div>` : ''}
       <p class="muted small">Tag an enemy</p>
       <div class="dbg-row">${enemies.map((e) => btn(`${e.name} (${fmt(e.points)})`, { type: 'scan', code: e.code }, e.team + '-btn')).join('') || '<span class="muted small">No one left.</span>'}</div>
       ${mates.length ? `<p class="muted small">Hold hands with a teammate in a battle</p>
@@ -653,7 +706,7 @@ function debugPanel(st) {
       <p class="muted small">Base</p>
       <div class="dbg-row">${btn('Back at base', { type: 'atBase' })}${btn('Raided enemy base', { type: 'raid' })}</div>
       ${items.length ? `<p class="muted small">Collect an item</p>
-      <div class="dbg-row">${items.map((i) => btn('♣ ' + fmt(i.value), { type: 'scan', code: i.code })).join('')}</div>` : ''}
+      <div class="dbg-row">${items.map((i) => btn('Item ' + fmt(i.value), { type: 'scan', code: i.code })).join('')}</div>` : ''}
       <div class="dbg-row" style="margin-top:8px">${btn('Request pause', { type: 'requestPause' })}</div>`;
   }
   return `<div class="card debug" style="margin-top:22px">
@@ -662,7 +715,7 @@ function debugPanel(st) {
     <div class="dbg-row">${d.players.map((p) => `<button class="small chip-btn ${p.team}-line ${p.id === me.id ? 'on' : ''}" data-act="dbgAs" data-id="${p.id}">${esc(p.name)} · ${fmt(p.points)} · ${status(p)}</button>`).join('')}</div>
     <h3 style="margin-top:14px">Acting as ${esc(me.name)}</h3>
     ${actions}
-    ${d.battles.map((b) => `<div class="card battle" style="margin:10px 0">${battleVersus(b, 'red')}
+    ${d.battles.map((b) => `<div class="card battle" style="margin:10px 0">${battleVersus(b, 'orange')}
       ${st.paused ? '' : `<button class="small ghost" data-act="forceResolve" data-id="${b.id}">Settle now</button>`}</div>`).join('')}
     <h3 style="margin-top:14px">Clock</h3>
     <div class="dbg-row">
@@ -699,6 +752,7 @@ const handlers = {
   ready: () => act('ready'),
   forceResolve: (el) => act('forceResolve', { battleId: el.dataset.id }),
   closeFx: closeFx,
+  closeReveal: closeReveal,
   end: () => { if (confirm('End the game now? Scores are final.')) act('end'); },
   adjust: (el) => {
     const v = prompt(`Adjust ${el.dataset.name}'s points (e.g. 500 or -500). Leave blank to just reactivate them.`);

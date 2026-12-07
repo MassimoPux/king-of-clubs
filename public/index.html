@@ -3,19 +3,32 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-  <meta name="theme-color" content="#0b0b0d">
+  <meta name="theme-color" content="#0e1013">
   <meta name="app-version" content="__VERSION__">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>King of Clubs</title>
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&display=swap">
   <link rel="stylesheet" href="/style.css?v=__VERSION__">
   <!-- QR code drawing and camera scanning -->
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 </head>
 <body>
+  <!-- The club glyph, drawn once and reused everywhere -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="club" viewBox="0 0 100 100">
+      <circle cx="50" cy="27" r="19"/>
+      <circle cx="27" cy="55" r="19"/>
+      <circle cx="73" cy="55" r="19"/>
+      <rect x="38" y="36" width="24" height="26"/>
+      <path d="M50 50 C 51 70 46 83 33 95 L 67 95 C 54 83 49 70 50 50 Z"/>
+    </symbol>
+  </svg>
   <main id="app"></main>
   <div id="modal" class="overlay" hidden></div>
   <div id="scanner" class="overlay" hidden></div>
