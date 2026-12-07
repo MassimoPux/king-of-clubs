@@ -95,6 +95,9 @@ label.check { text-transform: none; letter-spacing: 0; font-weight: 500; }
 .seg { display: flex; background: var(--card2); border-radius: 8px; padding: 4px; gap: 4px; }
 .seg button { background: transparent; color: var(--muted); padding: 10px; font-size: 13px; }
 .seg button.on { background: var(--card); color: var(--text); }
+.team-pick button { font-family: var(--display); font-weight: 400; font-size: 18px; letter-spacing: .08em; padding: 12px; }
+.team-pick button.orange.on { background: var(--orange); color: #0b0c0e; }
+.team-pick button.teal.on { background: var(--teal); color: #0b0c0e; }
 
 /* ---------- cards ---------- */
 .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin: 12px 0; }

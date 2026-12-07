@@ -5,7 +5,7 @@ A real-life team tag game inspired by the King of Clubs game in *Alice in Border
 ## How to play
 
 **Setup**
-- The host creates a game and shares the 4-digit code. Everyone joins at the site on their phone and picks Orange or Teal.
+- The host creates a game and shares the 4-digit code. Everyone joins at the site on their phone with the code and their name, then picks Orange or Teal in the lobby.
 - Each team splits **10,000 points** among its players however it likes, with a minimum of **100** each. The other team can't see your split.
 - Pick a spot for each team's base (a tree, a pole, a bench).
 - The host prints the codes (**Print codes** in the lobby). Hide the six item codes around the play area. Player badges are optional but make tagging faster.

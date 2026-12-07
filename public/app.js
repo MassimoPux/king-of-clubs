@@ -171,8 +171,6 @@ function renderHome(app) {
       <input name="game" inputmode="numeric" maxlength="4" placeholder="1234" value="${esc(urlCode)}" required>
       <label>Your name</label>
       <input name="name" maxlength="20" placeholder="Arisu" autocomplete="nickname" required>
-      <label>Team</label>
-      <select name="team"><option value="">Auto (balance teams)</option><option value="orange">Orange</option><option value="teal">Teal</option></select>
       <div class="spacer"></div>
       <button>Join game</button>
     </form>
@@ -196,7 +194,7 @@ document.addEventListener('submit', async (e) => {
   try {
     let r;
     if (form.dataset.form === 'join') {
-      r = await post('/api/join', { game: f.game, name: f.name, team: f.team || null });
+      r = await post('/api/join', { game: f.game, name: f.name });
       saveSess({ game: r.game, secret: r.secret, kind: 'player' });
     } else if (form.dataset.form === 'host') {
       if (!String(f.name || '').trim()) throw new Error('Enter your name.');
@@ -249,11 +247,12 @@ function renderLobby(app, st) {
     </div>
     <div class="teams stack">${teamCard('orange')}${teamCard('teal')}</div>
     ${me ? `
-      <div class="spacer"></div>
-      <div class="row">
-        <button class="ghost" data-act="switch">Switch to ${TEAM[other(me.team)]}</button>
-        <button class="team" data-act="split">Edit team split</button>
+      <label>Your team</label>
+      <div class="seg team-pick">
+        ${['orange', 'teal'].map((t) => `<button class="${t} ${me.team === t ? 'on' : ''}" data-act="pickTeam" data-team="${t}">${TEAM[t]}</button>`).join('')}
       </div>
+      <div class="spacer"></div>
+      <button class="team" data-act="split">Edit team split</button>
       <p class="muted small center">Your team shares ${fmt(st.rules.teamPoints)} points. Everyone needs at least ${st.rules.minPoints}. The split resets to even when someone joins or leaves.</p>` : ''}
     ${st.isHost ? `
       <h3>Host</h3>
@@ -727,7 +726,7 @@ function debugPanel(st) {
 
 const handlers = {
   tab: (el) => { S.homeTab = el.dataset.tab; render(); },
-  switch: () => act('setTeam', { team: other(S.state.me.team) }),
+  pickTeam: (el) => { if (el.dataset.team !== S.state.me.team) act('setTeam', { team: el.dataset.team }); },
   split: openSplit,
   evenSplit,
   start: () => act('start'),
