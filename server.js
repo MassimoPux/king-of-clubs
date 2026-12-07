@@ -9,6 +9,18 @@ const PORT = process.env.PORT || 3000;
 const PUBLIC = path.join(__dirname, 'public');
 const IDLE_LIMIT_MS = 8 * 60 * 60 * 1000;
 
+// A fingerprint of the app files. Phones still running an older copy of the
+// page see a different value in their game updates and reload themselves.
+const crypto = require('crypto');
+const VERSION = (() => {
+  const h = crypto.createHash('sha1');
+  for (const f of fs.readdirSync(PUBLIC).sort()) h.update(f).update(fs.readFileSync(path.join(PUBLIC, f)));
+  h.update(fs.readFileSync(path.join(__dirname, 'game.js')));
+  return h.digest('hex').slice(0, 10);
+})();
+const INDEX = fs.readFileSync(path.join(PUBLIC, 'index.html'), 'utf8').replace(/__VERSION__/g, VERSION);
+const stamp = (view) => JSON.stringify({ ...view, version: VERSION });
+
 const games = new Map();   // code -> Game
 const streams = new Map(); // code -> Set<{ res, secret }>
 
@@ -53,7 +65,7 @@ function broadcast(game) {
   for (const conn of set) {
     const view = game.viewFor(conn.secret, now);
     if (!view) { conn.res.write('event: gone\ndata: {}\n\n'); conn.res.end(); set.delete(conn); continue; }
-    conn.res.write(`data: ${JSON.stringify(view)}\n\n`);
+    conn.res.write(`data: ${stamp(view)}\n\n`);
   }
 }
 
@@ -68,7 +80,7 @@ async function api(req, res, route, query) {
     const view = game && game.viewFor(secret);
     if (!view) { res.write('event: gone\ndata: {}\n\n'); return res.end(); }
     res.write('retry: 2000\n\n');
-    res.write(`data: ${JSON.stringify(view)}\n\n`);
+    res.write(`data: ${stamp(view)}\n\n`);
     const conn = { res, secret };
     if (!streams.has(game.code)) streams.set(game.code, new Set());
     streams.get(game.code).add(conn);
@@ -102,17 +114,19 @@ async function api(req, res, route, query) {
   send(res, 404, { error: 'Not found.' });
 }
 
+function sendIndex(res) {
+  res.writeHead(200, { 'Content-Type': TYPES['.html'], 'Cache-Control': 'no-store' });
+  res.end(INDEX);
+}
+
 function serveStatic(req, res, pathname) {
-  if (pathname === '/') pathname = '/index.html';
+  if (pathname === '/' || pathname === '/index.html') return sendIndex(res);
   const file = path.normalize(path.join(PUBLIC, pathname));
   if (!file.startsWith(PUBLIC + path.sep)) { res.writeHead(403); return res.end(); }
   fs.readFile(file, (err, data) => {
     if (err) {
       // Unknown paths fall back to the app so links like /join/1234 still work.
-      return fs.readFile(path.join(PUBLIC, 'index.html'), (e2, html) => {
-        res.writeHead(e2 ? 404 : 200, { 'Content-Type': TYPES['.html'] });
-        res.end(e2 ? 'Not found' : html);
-      });
+      return sendIndex(res);
     }
     res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
     res.end(data);

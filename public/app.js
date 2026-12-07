@@ -18,6 +18,18 @@ function saveSess(s) {
   try { s ? localStorage.setItem('koc-session', JSON.stringify(s)) : localStorage.removeItem('koc-session'); } catch {}
 }
 const now = () => Date.now() + S.offset;
+const APP_VERSION = document.querySelector('meta[name="app-version"]')?.content;
+
+// The server was updated while this page was open: load the new version.
+function reloadIfOutdated(serverVersion) {
+  if (!serverVersion || !APP_VERSION || APP_VERSION === '__VERSION__' || serverVersion === APP_VERSION) return false;
+  try {
+    if (sessionStorage.getItem('koc-reloaded') === serverVersion) return false; // don't loop
+    sessionStorage.setItem('koc-reloaded', serverVersion);
+  } catch {}
+  location.reload();
+  return true;
+}
 
 // ---------- network ----------
 
@@ -55,6 +67,7 @@ function connect() {
   es.onerror = () => setConn(false);
   es.onmessage = (e) => {
     const st = JSON.parse(e.data);
+    if (reloadIfOutdated(st.version)) return;
     S.offset = st.serverNow - Date.now();
     const first = !S.state;
     S.state = st;

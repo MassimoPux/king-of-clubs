@@ -190,12 +190,13 @@ class Game {
       case 'scan':
         needPlayer(); live();
         return { broadcast: true, message: this.scan(me, body.code, now) };
+      case 'resolveNow': // sent by pages from before ready-up existed: counts as Ready
       case 'ready': {
         // The battle settles once everyone in it (hand-holders included) is ready.
         needPlayer(); live();
         const b = me.battleId && this.battles.get(me.battleId);
         if (!b) fail('You are not in a battle.');
-        if (b.ready.has(me.id)) b.ready.delete(me.id);
+        if (b.ready.has(me.id)) { if (body.type === 'ready') b.ready.delete(me.id); }
         else b.ready.add(me.id);
         const everyone = [...b.sides.red, ...b.sides.blue];
         if (everyone.every((id) => b.ready.has(id))) this.resolveBattle(b, now);

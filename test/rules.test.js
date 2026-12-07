@@ -314,4 +314,14 @@ test('host can settle a stuck battle; base defence produces a result', () => {
   assert.strictEqual(r.sides.red.total, 4000);
 });
 
+test('an outdated page sending the old "Fight now" counts as Ready', () => {
+  const { g, s } = setup({ red: [['A', 6000], ['A2', 4000]], blue: [['B', 5000], ['B2', 5000]] });
+  scan(g, s, 'A', code(g, 'B'), 2000);
+  g.handle(s.A, { type: 'resolveNow' }, 2100);
+  g.handle(s.A, { type: 'resolveNow' }, 2150);   // pressing it twice doesn't un-ready
+  assert.ok(P(g, 'A').battleId, 'still waiting for B');
+  g.handle(s.B, { type: 'ready' }, 2200);
+  assert.strictEqual(P(g, 'A').points, 6500);
+});
+
 console.log(`\n${passed} passed`);
