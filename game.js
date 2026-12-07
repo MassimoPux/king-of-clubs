@@ -60,6 +60,7 @@ class Game {
     this.paused = false;
     this.pausedAt = null;
     this.pauseRequests = new Set();
+    this.resumeRequests = new Set();
     this.nextEventId = 1;
     this.touched = now;
   }
@@ -223,6 +224,20 @@ class Game {
         this.record(`${me.name} asked for a pause (${count}/${needed}).`);
         return { broadcast: true, message: `Pause requested (${count}/${needed}).` };
       }
+      case 'requestResume': {
+        needPlayer(); phase('running');
+        if (!this.paused) fail('The game is not paused.');
+        if (me.eliminated) fail('You have been eliminated.');
+        if (this.resumeRequests.has(me.id)) {
+          this.resumeRequests.delete(me.id);
+          return { broadcast: true, message: 'Resume vote withdrawn.' };
+        }
+        this.resumeRequests.add(me.id);
+        const { count, needed } = this.resumeVotes();
+        if (count >= needed) { this.resume(now); return { broadcast: true }; }
+        this.record(`${me.name} voted to resume (${count}/${needed}).`);
+        return { broadcast: true, message: `Resume vote counted (${count}/${needed}).` };
+      }
       default:
         fail('Unknown action.');
     }
@@ -235,10 +250,18 @@ class Game {
     return { count, needed: Math.floor(alive.length / 2) + 1 };
   }
 
+  // Resume votes: at least 75% of the players still in the game.
+  resumeVotes() {
+    const alive = [...this.players.values()].filter((p) => !p.eliminated);
+    const count = alive.filter((p) => this.resumeRequests.has(p.id)).length;
+    return { count, needed: Math.max(1, Math.ceil(alive.length * 0.75)) };
+  }
+
   pause(now, why) {
     this.paused = true;
     this.pausedAt = now;
     this.pauseRequests.clear();
+    this.resumeRequests.clear();
     this.record(why);
     for (const p of this.players.values()) this.notify(p, why, 'alert');
   }
@@ -251,6 +274,7 @@ class Game {
     this.paused = false;
     this.pausedAt = null;
     this.pauseRequests.clear();
+    this.resumeRequests.clear();
     this.record('Game resumed.');
     for (const p of this.players.values()) this.notify(p, 'Game resumed. Go!', 'start');
   }
@@ -537,6 +561,7 @@ class Game {
       result: this.result,
       paused: this.paused, pausedAt: this.pausedAt,
       pause: this.phase === 'running' ? this.pauseVotes() : null,
+      resumeVote: this.paused ? this.resumeVotes() : null,
       totals: { red: this.teamTotal('red'), blue: this.teamTotal('blue') },
     };
     if (over) {
@@ -554,6 +579,7 @@ class Game {
       v.enemies = this.teamPlayers(other(me.team)).map((p) => this.publicPlayer(p, false));
       v.events = me.events;
       v.iRequestedPause = this.pauseRequests.has(me.id);
+      v.iRequestedResume = this.resumeRequests.has(me.id);
       const b = me.battleId && this.battles.get(me.battleId);
       if (b) v.battle = this.battleView(b, me.team);
     } else if (sess.kind === 'host') {

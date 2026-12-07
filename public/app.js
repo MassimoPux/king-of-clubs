@@ -271,7 +271,10 @@ function pausedBanner(st) {
   return `<div class="card paused center">
     <h2>⏸ Game paused</h2>
     <p class="muted small">The clock and any battle countdowns are frozen.</p>
-    ${st.isHost ? '<button class="gold big" data-act="resume">Resume game</button>' : '<p>Waiting for the host to resume…</p>'}
+    ${st.isHost ? '<button class="gold big" data-act="resume">Resume game</button>' : ''}
+    ${st.me && !st.me.eliminated ? `<div class="spacer"></div><button class="${st.isHost ? 'ghost' : 'gold big'}" data-act="requestResume">${st.iRequestedResume ? 'Cancel resume vote' : 'Vote to resume'} · ${st.resumeVote.count}/${st.resumeVote.needed}</button>
+      <p class="muted small">Resumes when ${st.resumeVote.needed} players vote, or when the host resumes.</p>` : ''}
+    ${st.role === 'host' && st.resumeVote.count ? `<p class="muted small">Resume votes: ${st.resumeVote.count}/${st.resumeVote.needed}</p>` : ''}
   </div>`;
 }
 
@@ -546,6 +549,7 @@ const handlers = {
   pause: () => act('pause'),
   resume: () => act('resume'),
   requestPause: () => act('requestPause'),
+  requestResume: () => act('requestResume'),
   onBase: () => act('onBase'),
 };
 

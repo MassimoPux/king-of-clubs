@@ -228,4 +228,19 @@ test('pause requests auto-pause once more than half the remaining players ask', 
   assert.strictEqual(g.paused, false);
 });
 
+test('players resume by vote once at least 75% of remaining players agree', () => {
+  const { g, s, host } = setup({ red: [['A', 5000], ['A2', 5000]], blue: [['B', 5000], ['B2', 5000]] });
+  g.handle(host, { type: 'pause' }, 2000);
+  assert.deepStrictEqual(g.resumeVotes(), { count: 0, needed: 3 });
+  g.handle(s.A, { type: 'requestResume' }, 3000);
+  g.handle(s.B, { type: 'requestResume' }, 3100);
+  assert.strictEqual(g.paused, true, '2 of 4 is not enough');
+  g.handle(s.B, { type: 'requestResume' }, 3200);         // withdrawn
+  g.handle(s.B2, { type: 'requestResume' }, 3300);
+  g.handle(s.A2, { type: 'requestResume' }, 4000);
+  assert.strictEqual(g.paused, false, '3 of 4 resumes');
+  assert.strictEqual(g.endsAt, 1000 + g.minutes * 60000 + 2000, 'clock shifted by pause length');
+  assert.throws(() => g.handle(s.A, { type: 'requestResume' }, 4100), /not paused/);
+});
+
 console.log(`\n${passed} passed`);

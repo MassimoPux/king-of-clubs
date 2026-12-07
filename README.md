@@ -32,7 +32,7 @@ A real-life team tag game inspired by the King of Clubs game in *Alice in Border
 
 **Inactive players** can't battle, raid the enemy base or collect items. Their points are frozen until they reactivate.
 
-**Pausing:** the host can pause and resume at any time. Other players can tap **Request pause**, and once more than half of the players still in the game have asked, it pauses automatically. Only the host can resume. While paused, the clock and any battle countdowns freeze.
+**Pausing:** the host can pause and resume at any time. Other players can tap **Request pause**, and once more than half of the players still in the game have asked, it pauses automatically. To resume, the host taps **Resume game**, or players tap **Vote to resume**. The game resumes once at least 75% of the players still in the game have voted. While paused, the clock and any battle countdowns freeze.
 
 **Hidden info:** everyone sees a live scoreboard of both team totals. Individual enemy points stay secret until the game ends.
 
