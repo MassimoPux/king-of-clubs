@@ -501,7 +501,7 @@ function openPrint() {
   openModal(`
     <div class="no-print">
       <h2>Printable codes</h2>
-      <p class="muted small">Print this page. Cut out the six items and hide them. Badges let players wear their code instead of holding up a phone.</p>
+      <p class="muted small">Print this page. The six item codes are permanent, so print them once and reuse them in every game. Player badges change each game. Badges let players wear their code instead of holding up a phone.</p>
       <div class="row"><button data-act="doPrint">Print</button><button class="ghost" data-act="closeModal">Close</button></div>
     </div>
     <div class="print-section">

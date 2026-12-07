@@ -8,7 +8,16 @@ const RULES = {
   battleSteal: 500,         // points the winner of a battle takes
   baseBonus: 10000,         // new points for touching the enemy base
   defenderSteal: 10000,     // a defender touching their own base takes this from the enemy side
-  itemValues: [500, 1000, 1500, 2000, 2500, 3000],
+  // The six items. Their codes are PERMANENT: the same printed QR codes work in
+  // every game, forever. Don't change a code unless you reprint that item.
+  items: [
+    { value: 500, code: 'IWHJRG' },
+    { value: 1000, code: 'IQEFN7' },
+    { value: 1500, code: 'I9E9G4' },
+    { value: 2000, code: 'I9NVQT' },
+    { value: 2500, code: 'ICN6GP' },
+    { value: 3000, code: 'I45TFW' },
+  ],
   baseClaimCooldownMs: 30000, // stops accidental double-taps of "Raided enemy base"
   defaultMinutes: 30,
 };
@@ -45,10 +54,9 @@ class Game {
     this.players = new Map();
     this.sessions = new Map(); // secret -> { kind: 'player'|'host', id? }
     this.codes = new Map();    // scannable code -> { kind, ... }
-    this.items = RULES.itemValues.map((value, idx) => {
-      const c = this.newCode('I');
-      this.codes.set(c, { kind: 'item', idx });
-      return { value, code: c, foundBy: null };
+    this.items = RULES.items.map(({ value, code }, idx) => {
+      this.codes.set(code, { kind: 'item', idx });
+      return { value, code, foundBy: null };
     });
     this.battles = new Map();
     this.log = [];

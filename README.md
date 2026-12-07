@@ -27,6 +27,7 @@ A real-life team tag game inspired by the King of Clubs game in *Alice in Border
 
 **Items**
 - There are six one-use items worth 500, 1,000, 1,500, 2,000, 2,500 and 3,000 points. The first person to scan one gets its points.
+- Item codes are **permanent**: the same printed cards work in every game, so you only print them once. Each game tracks which items have been found separately.
 
 **Winning**
 - When time runs out, the team with the most points wins. Eliminated players' points don't count.
@@ -63,7 +64,7 @@ Game state is kept in memory. If you redeploy during a game, that game is lost.
 
 ## Changing the rules
 
-Every number is in `RULES` at the top of `game.js`, including the steal amount, base bonus, item values, the hand-holding join window and the base cooldown.
+Every number is in `RULES` at the top of `game.js`, including the item codes (don't change those unless you reprint the cards), the steal amount, base bonus, item values, the hand-holding join window and the base cooldown.
 
 ## Files
 

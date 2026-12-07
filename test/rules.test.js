@@ -324,4 +324,19 @@ test('an outdated page sending the old "Fight now" counts as Ready', () => {
   assert.strictEqual(P(g, 'A').points, 6500);
 });
 
+test('item codes are permanent: identical in every game, found state is per game', () => {
+  const g1 = new Game('1111', 0);
+  const g2 = new Game('2222', 0);
+  assert.deepStrictEqual(g1.items.map((i) => i.code), RULES.items.map((i) => i.code));
+  assert.deepStrictEqual(g2.items.map((i) => i.code), g1.items.map((i) => i.code));
+  assert.deepStrictEqual(g1.items.map((i) => i.value), [500, 1000, 1500, 2000, 2500, 3000]);
+  assert.strictEqual(new Set(RULES.items.map((i) => i.code)).size, 6, 'no duplicate codes');
+  const a = setup({ orange: [['A', 10000]], teal: [['B', 10000]] });
+  const b = setup({ orange: [['C', 10000]], teal: [['D', 10000]] });
+  scan(a.g, a.s, 'A', 'KOC:I45TFW', 2000);
+  scan(b.g, b.s, 'C', 'KOC:I45TFW', 2000);   // same printed card, a different game
+  assert.strictEqual(P(a.g, 'A').points, 13000);
+  assert.strictEqual(P(b.g, 'C').points, 13000);
+});
+
 console.log(`\n${passed} passed`);
