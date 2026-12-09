@@ -199,16 +199,37 @@ class Game {
       case 'scan':
         needPlayer(); live();
         return { broadcast: true, message: this.scan(me, body.code, now) };
+      case 'challenge': {
+        // Tag by name: "I touched this enemy". The other side confirms by readying up.
+        needPlayer(); live();
+        if (me.eliminated) fail('You have been eliminated.');
+        const them = this.players.get(body.playerId);
+        if (!them) fail('Player not found.');
+        if (them.team === me.team) fail(`${them.name} is on your team.`);
+        return { broadcast: true, message: this.scanPlayer(me, them, now) };
+      }
+      case 'joinBattle': {
+        // Holding hands: join a teammate's open battle with one tap.
+        needPlayer(); live();
+        if (me.eliminated) fail('You have been eliminated.');
+        const b = this.battles.get(body.battleId);
+        if (!b) fail('That battle is already over.');
+        const lead = this.players.get(b.sides[me.team][0]);
+        if (!lead) fail('None of your teammates are in that battle.');
+        return { broadcast: true, message: this.scanPlayer(me, lead, now) };
+      }
       case 'resolveNow': // sent by pages from before ready-up existed: counts as Ready
       case 'ready': {
-        // The battle settles once everyone in it (hand-holders included) is ready.
+        // The first player on each side readies up for their whole side.
+        // The battle settles when both sides are ready.
         needPlayer(); live();
         const b = me.battleId && this.battles.get(me.battleId);
         if (!b) fail('You are not in a battle.');
+        const lead = b.sides[me.team][0];
+        if (lead !== me.id) fail(`${this.players.get(lead)?.name} readies up for your side.`);
         if (b.ready.has(me.id)) { if (body.type === 'ready') b.ready.delete(me.id); }
         else b.ready.add(me.id);
-        const everyone = [...b.sides.orange, ...b.sides.teal];
-        if (everyone.every((id) => b.ready.has(id))) this.resolveBattle(b, now);
+        if (TEAMS.every((t) => b.ready.has(b.sides[t][0]))) this.resolveBattle(b, now);
         return { broadcast: true };
       }
       case 'forceResolve': {
@@ -620,7 +641,9 @@ class Game {
         names: list.map((p) => p.name),
         lead: list[0]?.name,
         hands: list.slice(1).map((p) => p.name),
-        players: list.map((p) => ({ id: p.id, name: p.name, ready: b.ready.has(p.id) })),
+        players: list.map((p) => ({ id: p.id, name: p.name })),
+        leadId: list[0]?.id,
+        ready: !!list[0] && b.ready.has(list[0].id),
         total: list.reduce((a, p) => a + p.points, 0),
       };
     }
@@ -703,6 +726,14 @@ class Game {
       }
       const b = me.battleId && this.battles.get(me.battleId);
       if (b) v.battle = this.battleView(b);
+      // Teammates' open battles you could join by holding hands.
+      v.joinable = [...this.battles.values()]
+        .filter((x) => x.sides[me.team].length && !x.sides[me.team].includes(me.id))
+        .map((x) => ({
+          battleId: x.id,
+          lead: this.players.get(x.sides[me.team][0])?.name,
+          vs: x.sides[other(me.team)].map((id) => this.players.get(id)?.name).join(' + '),
+        }));
     } else if (sess.kind === 'host') {
       v.players = [...this.players.values()].map((p) => this.publicPlayer(p, true));
       v.battles = [...this.battles.values()].map((b) => this.battleView(b));

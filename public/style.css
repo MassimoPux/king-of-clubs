@@ -132,6 +132,40 @@ label.check { text-transform: none; letter-spacing: 0; font-weight: 500; }
 .band.eliminated { border-color: #5a1a1a; }
 .band.eliminated .points, .band.eliminated .state { color: var(--laser); }
 
+/* ---------- thumb bar: actions at the bottom of the screen ---------- */
+body.has-bar main { padding-bottom: 210px; }
+.actionbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 15; display: flex; flex-direction: column; gap: 8px;
+  padding: 22px 16px calc(12px + env(safe-area-inset-bottom)); background: linear-gradient(#0e101300 0, #0e1013 18px, #0e1013 100%); }
+.actionbar > * { max-width: 520px; width: 100%; margin: 0 auto; }
+.actionbar .big { padding: 20px; font-size: 22px; }
+.bar-note { text-align: center; color: var(--plasma); font-weight: 700; padding: 14px; border: 1px dashed #b9a6ff66; border-radius: 8px; background: var(--plasma-deep); }
+
+/* battle picker */
+.picks { display: flex; flex-direction: column; gap: 8px; }
+button.pick { display: flex; justify-content: space-between; align-items: center; text-transform: none; letter-spacing: 0; font-size: 19px; padding: 18px 16px; background: var(--card2); color: var(--text); border: 1px solid var(--line); }
+button.pick .go { color: var(--plasma); font-size: 14px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+button.pick.off { opacity: .45; }
+button.pick .why { color: var(--muted); font-size: 13px; text-transform: uppercase; letter-spacing: .08em; }
+
+/* ---------- lobby ---------- */
+.invite-qr { max-width: 200px; margin: 12px auto 6px; }
+.howto p { margin: 10px 0; line-height: 1.5; }
+.split-track { position: relative; height: 64px; margin: 18px 6px 44px; border-radius: 8px; background: var(--card2); touch-action: none; user-select: none; -webkit-user-select: none; }
+.seg-part { position: absolute; top: 0; bottom: 0; background: var(--team); display: flex; align-items: center; justify-content: center; overflow: hidden; border-right: 2px solid var(--bg); }
+.seg-part.alt { background: color-mix(in srgb, var(--team) 55%, #0e1013); }
+.seg-part:first-child { border-radius: 8px 0 0 8px; }
+.seg-part.last { border-radius: 0 8px 8px 0; border-right: 0; }
+.seg-part span { font-size: 12px; font-weight: 800; color: #0b0c0e; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 4px; }
+.seg-part.alt span { color: var(--text); }
+.knob { position: absolute; top: -6px; bottom: -40px; width: 44px; margin-left: -22px; z-index: 2; touch-action: none; cursor: ew-resize; }
+.knob::before { content: ""; position: absolute; left: 50%; top: 0; height: 76px; width: 4px; margin-left: -2px; background: var(--text); border-radius: 2px; box-shadow: 0 0 0 2px var(--bg); }
+.knob .grip { position: absolute; left: 50%; bottom: 0; width: 30px; height: 30px; margin-left: -15px; border-radius: 50%; background: var(--text); box-shadow: 0 2px 10px #000a, 0 0 0 3px var(--bg); }
+.knob.active .grip { background: var(--plasma); transform: scale(1.15); }
+.knob.active::before { background: var(--plasma); }
+.split-legend .swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 8px; background: var(--team); vertical-align: -1px; }
+.split-legend .swatch.alt { background: color-mix(in srgb, var(--team) 55%, #0e1013); }
+.quick button { flex: 1; }
+
 /* ---------- battles (electric) ---------- */
 .paused { border: 1px dashed var(--text); text-align: center; }
 .battle { position: relative; overflow: hidden; border: 1px solid var(--plasma); background: var(--plasma-deep); animation: charge 1.6s infinite alternate; }
@@ -306,6 +340,13 @@ label.check { text-transform: none; letter-spacing: 0; font-weight: 500; }
 .conn { position: fixed; right: 10px; bottom: calc(10px + env(safe-area-inset-bottom)); width: 8px; height: 8px; border-radius: 50%; background: var(--line); z-index: 30; }
 .conn.ok { background: #5d636c; }
 .conn.bad { background: var(--laser); }
+
+.reconnect { position: fixed; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 45; background: var(--card2); border: 1px solid var(--laser); color: var(--text); padding: 10px 16px; border-radius: 999px; font-weight: 700; font-size: 14px; }
+body.has-bar .reconnect { bottom: calc(220px + env(safe-area-inset-bottom)); }
+.waking { position: fixed; inset: 0; z-index: 70; background: var(--bg); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 30px; gap: 8px; }
+.waking svg.club { font-size: 72px; animation: breathe 1.6s ease-in-out infinite; }
+@keyframes breathe { 50% { opacity: .35; transform: scale(.94); } }
+.install { margin: 14px 0 0; }
 
 /* ---------- print sheet ---------- */
 .print-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }

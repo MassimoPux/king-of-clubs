@@ -27,11 +27,11 @@ const pid = (g, name) => [...g.players.values()].find((p) => p.name === name).id
 const P = (g, name) => g.players.get(pid(g, name));
 const code = (g, name) => P(g, name).code;
 const scan = (g, s, who, c, t) => g.handle(s[who], { type: 'scan', code: c }, t);
-// Everyone in `who`'s battle taps Ready.
+// The lead on each side of `who`'s battle taps Ready.
 function readyAll(g, s, who, t) {
   const b = g.battles.get(P(g, who).battleId);
-  for (const id of [...b.sides.orange, ...b.sides.teal]) {
-    if (g.battles.has(b.id)) g.handle(s[g.players.get(id).name], { type: 'ready' }, t);
+  for (const team of ['orange', 'teal']) {
+    if (g.battles.has(b.id)) g.handle(s[g.players.get(b.sides[team][0]).name], { type: 'ready' }, t);
   }
 }
 
@@ -105,15 +105,14 @@ test('holding hands: points combine and 500 splits across winners and losers', (
   scan(g, s, 'A2', code(g, 'A'), 2500);        // A2 holds A's hand → 6000
   scan(g, s, 'A3', code(g, 'A'), 2600);        // A3 joins → 10000
   assert.throws(() => scan(g, s, 'B2', code(g, 'A'), 2700), /already in a battle/);
-  g.handle(s.A, { type: 'ready' }, 2800);
-  g.handle(s.B, { type: 'ready' }, 2900);
-  assert.ok(P(g, 'A').battleId, 'hand-holders must be ready too');
   const v = g.viewFor(s.B);
   assert.strictEqual(v.battle.sides.orange.lead, 'A');
   assert.deepStrictEqual(v.battle.sides.orange.hands, ['A2', 'A3']);
   assert.strictEqual(v.battle.sides.orange.total, 10000, 'both sides see the totals');
-  g.handle(s.A2, { type: 'ready' }, 3000);
-  g.handle(s.A3, { type: 'ready' }, 3100);
+  assert.throws(() => g.handle(s.A2, { type: 'ready' }, 2750), /A readies up for your side/);
+  g.handle(s.A, { type: 'ready' }, 2800);
+  assert.ok(P(g, 'A').battleId, 'waits for the other side');
+  g.handle(s.B, { type: 'ready' }, 2900);         // both leads ready: settles
   assert.deepStrictEqual(['A', 'A2', 'A3'].map((n) => P(g, n).points), [3167, 3167, 4166]);
   assert.strictEqual(P(g, 'B').points, 4500);
   assert.ok(['A', 'A2', 'A3', 'B'].every((n) => !P(g, n).active));
@@ -276,7 +275,7 @@ test('debug mode: host alone adds bots and plays every role', () => {
   // a bot tags the host, the second bot holds hands
   g.handle(host, { type: 'debugAs', playerId: b1.id, action: { type: 'scan', code: solo.code } }, 1000);
   g.handle(host, { type: 'debugAs', playerId: b2.id, action: { type: 'scan', code: b1.code } }, 1100);
-  for (const p of [solo, b1, b2]) g.handle(host, { type: 'debugAs', playerId: p.id, action: { type: 'ready' } }, 1200);
+  for (const p of [solo, b1]) g.handle(host, { type: 'debugAs', playerId: p.id, action: { type: 'ready' } }, 1200);
   assert.deepStrictEqual(g.viewFor(host).lastResult.changes.map((c) => c.delta), [250, 250, -500]);
   assert.strictEqual(solo.points, 9500);
   assert.deepStrictEqual([b1.points, b2.points], [8250, 5250]);
@@ -364,6 +363,24 @@ test('bystander news covers hand-holding battles: everyone named, every teammate
   assert.deepStrictEqual(n.mine.map((c) => [c.name, c.delta]), [['A', 250], ['A2', 250]]);
   const e = g.viewFor(s.B2).news[0];            // enemy bystander
   assert.deepStrictEqual(e.mine.map((c) => [c.name, c.delta]), [['B', -500]]);
+});
+
+test('tag by name and one-tap hand-holding', () => {
+  const { g, s } = setup({ orange: [['A', 3000], ['A2', 3000], ['A3', 4000]], teal: [['B', 5000], ['B2', 5000]] });
+  assert.throws(() => g.handle(s.A, { type: 'challenge', playerId: pid(g, 'A2') }, 2000), /on your team/);
+  g.handle(s.A, { type: 'challenge', playerId: pid(g, 'B') }, 2000);
+  assert.ok(P(g, 'B').battleId, 'battle opens on both phones');
+  const j = g.viewFor(s.A2).joinable;
+  assert.deepStrictEqual(j.map((x) => [x.lead, x.vs]), [['A', 'B']]);
+  assert.strictEqual(g.viewFor(s.B2).joinable[0].lead, 'B', 'enemy teammates can join too');
+  g.handle(s.A2, { type: 'joinBattle', battleId: j[0].battleId }, 2100);
+  assert.deepStrictEqual(g.viewFor(s.B).battle.sides.orange.hands, ['A2']);
+  assert.strictEqual(g.viewFor(s.A2).joinable.length, 0, "can't join twice");
+  g.handle(s.A, { type: 'ready' }, 2200);
+  assert.strictEqual(g.viewFor(s.B).battle.sides.orange.ready, true);
+  g.handle(s.B, { type: 'ready' }, 2300);
+  assert.strictEqual(P(g, 'B').points, 4500);   // 6000 vs 5000
+  assert.throws(() => g.handle(s.A3, { type: 'joinBattle', battleId: j[0].battleId }, 2400), /already over/);
 });
 
 console.log(`\n${passed} passed`);

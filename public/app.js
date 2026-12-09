@@ -289,13 +289,23 @@ function connect() {
     S.es = null;
     saveSess(null);
     S.state = null;
-    toast('That game has ended or your session expired.', 'error');
+    toast('That game is no longer on the server. It ended, or the server restarted. Start or join a new game.', 'error');
     render();
   });
   render();
 }
 
-function setConn(ok) { const c = $('#conn'); c.className = 'conn ' + (ok ? 'ok' : 'bad'); }
+// Connection light, plus a "Reconnecting…" bar if the connection stays down.
+function setConn(ok) {
+  const c = $('#conn');
+  c.className = 'conn ' + (ok ? 'ok' : 'bad');
+  clearTimeout(S.connTimer);
+  if (ok) { $('#reconnect')?.remove(); return; }
+  S.connTimer = setTimeout(() => {
+    if ($('#reconnect') || !S.sess) return;
+    document.body.insertAdjacentHTML('beforeend', '<div id="reconnect" class="reconnect">Reconnecting to the game…</div>');
+  }, 3000);
+}
 
 function handleEvents(st, first) {
   const events = st.events || [];
@@ -325,10 +335,10 @@ function toast(text, kind = 'info') {
 
 // ---------- QR ----------
 
-function qrSvg(code) {
+function qrSvg(code, raw = false) {
   if (!window.qrcode) return `<div class="center" style="color:#000;padding:20px">QR unavailable<br><b>${esc(code)}</b></div>`;
   const q = qrcode(0, 'M');
-  q.addData('KOC:' + code);
+  q.addData(raw ? code : 'KOC:' + code);
   q.make();
   return q.createSvgTag({ cellSize: 8, margin: 2, scalable: true });
 }
@@ -346,6 +356,7 @@ function render() {
 
   if (!S.sess) return renderHome(app);
   if (!st) { app.innerHTML = '<p class="center muted" style="padding-top:40vh">Connecting…</p>'; return; }
+  if (st.phase !== 'running') document.body.classList.remove('has-bar');
   if (st.phase === 'over') return renderResults(app, st);
   if (st.phase === 'lobby') return renderLobby(app, st);
   if (st.role === 'host') return renderHostGame(app, st);
@@ -370,6 +381,7 @@ function renderHome(app) {
       <button data-act="tab" data-tab="host" class="${tab === 'host' ? 'on' : ''}">Host</button>
     </div>
 
+    ${installHint()}
     <form class="card" data-form="join" ${tab === 'join' ? '' : 'hidden'}>
       <label>Game code</label>
       <input name="game" inputmode="numeric" maxlength="4" placeholder="1234" value="${esc(urlCode)}" required>
@@ -427,6 +439,40 @@ function playerRow(p, { points = false, kick = false, adjust = false } = {}) {
   </li>`;
 }
 
+// ---------- home-screen app ----------
+const isStandalone = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); S.installPrompt = e; if (!S.sess) render(); });
+function installHint() {
+  if (isStandalone()) return '';
+  if (S.installPrompt) return '<button class="ghost install" data-act="install">Install as an app</button>';
+  if (isIOS()) return '<p class="muted small center install">Tip: tap Share, then <b>Add to Home Screen</b> to play full-screen like an app.</p>';
+  return '';
+}
+if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+
+// ---------- waking a sleeping server ----------
+// Free servers fall asleep when nobody's playing. If it doesn't answer, say so and wait.
+async function checkServer() {
+  const ping = () => Promise.race([
+    fetch('/healthz', { cache: 'no-store' }).then((r) => r.ok),
+    new Promise((resolve) => setTimeout(() => resolve(false), 4000)),
+  ]).catch(() => false);
+  if (await ping()) return;
+  document.body.insertAdjacentHTML('beforeend', `<div class="waking" id="waking">
+    ${club()}<h2>Waking up the server…</h2>
+    <p class="muted">The free server sleeps when nobody's playing. It usually takes under a minute to start.</p></div>`);
+  const t0 = Date.now();
+  const loop = async () => {
+    if (await ping()) return location.reload();
+    if (Date.now() - t0 > 120000) $('#waking p').textContent = "Still waking… if this keeps going, check your internet connection.";
+    setTimeout(loop, 3000);
+  };
+  loop();
+}
+
+const joinUrl = (code) => `${location.origin}/join/${code}`;
+
 function renderLobby(app, st) {
   const me = st.me;
   const hostOnly = st.role === 'host';
@@ -444,11 +490,14 @@ function renderLobby(app, st) {
   };
   app.innerHTML = `
     <div class="topbar"><span class="chip ${me ? me.team : ''}">${me ? TEAM[me.team] + ' team' : 'Host'}</span><span class="muted small">Lobby</span></div>
-    <div class="card center">
+    <div class="card center invite">
       <p class="muted small">Game code</p>
       <div class="gamecode">${esc(st.game)}</div>
-      <p class="muted small">Everyone joins at this site with this code.</p>
+      <div class="qr invite-qr">${qrSvg(joinUrl(st.game), true)}</div>
+      <p class="muted small">Friends scan this with their camera to join, or enter the code at this site.</p>
+      <button class="small ghost" data-act="share">Share invite link</button>
     </div>
+    <button class="ghost" data-act="howto">How to play</button>
     <div class="teams stack">${teamCard('orange')}${teamCard('teal')}</div>
     ${me ? `
       <label>Your team</label>
@@ -464,7 +513,7 @@ function renderLobby(app, st) {
         <label>Game length (minutes)</label>
         <input id="minutes" type="number" inputmode="numeric" min="1" max="180" value="${st.minutes}">
         <div class="spacer"></div>
-        <button class="ghost" data-act="print">Print item & badge codes</button>
+        <button class="ghost" data-act="print">Print item codes</button>
         <div class="spacer"></div>
         <button class="big" data-act="start">Start game</button>
       </div>
@@ -518,14 +567,38 @@ function pauseControls(st) {
 function battleVersus(b, firstTeam, meId) {
   const side = (t) => {
     const x = b.sides[t];
+    const leadName = x.leadId === meId ? 'You' : x.lead;
     return `<div class="side ${t}">
       <div class="lead">${esc(x.lead)}</div>
       ${x.hands.length ? `<div class="hands">🤝 ${x.hands.map(esc).join(', ')}</div>` : '<div class="hands">alone</div>'}
       <div class="pts">${fmt(x.total)}</div>
-      <div class="readies">${x.players.map((p) => `<span class="${p.ready ? 'r' : ''}">${p.ready ? '✓' : '○'} ${esc(p.id === meId ? 'You' : p.name)}</span>`).join('')}</div>
+      <div class="readies"><span class="${x.ready ? 'r' : ''}">${x.ready ? '✓ Ready' : `○ Waiting for ${esc(leadName)}`}</span></div>
     </div>`;
   };
   return `<div class="versus">${side(firstTeam)}<div class="muted">vs</div>${side(other(firstTeam))}</div>`;
+}
+
+// The thumb bar: the one or two things you can do right now, at the bottom of the screen.
+function actionBar(st) {
+  const me = st.me, b = st.battle;
+  if (me.eliminated || st.paused) return '';
+  let html = '';
+  if (b) {
+    const mine = b.sides[me.team];
+    const iLead = mine.leadId === me.id;
+    html = iLead
+      ? `<button class="${mine.ready ? 'plasma-line' : 'plasma'} big" data-act="ready">${mine.ready ? '✓ Ready · tap to undo' : 'Ready'}</button>`
+      : `<div class="bar-note">${esc(mine.lead)} readies up for your side</div>`;
+    html += `<button class="plasma-line" data-act="onBase">∞ I'm touching my base</button>`;
+  } else if (!me.active) {
+    html = `<button class="plasma big" data-act="atBase">Back at base</button>`;
+  } else {
+    const join = (st.joinable || [])[0];
+    if (join) html += `<button class="plasma big" data-act="joinBattle" data-id="${join.battleId}">🤝 Join ${esc(join.lead)}'s battle</button>`;
+    html += `<button class="team big" data-act="battle">⚔ Battle</button>
+      <div class="row"><button class="ghost" data-act="scan">Scan item</button><button class="ghost" data-act="raid">Raided enemy base</button></div>`;
+  }
+  return `<div class="actionbar">${html}</div>`;
 }
 
 function renderPlayerGame(app, st) {
@@ -536,25 +609,18 @@ function renderPlayerGame(app, st) {
   const hint = me.eliminated ? 'You are out. Cheer your team on.'
     : st.paused ? 'Hold position until the game resumes.'
     : !me.active ? 'Your points are frozen. Run back, touch your base, then tap “Back at base”.'
-    : b ? 'Keep contact. The battle settles when everyone taps Ready.'
-    : 'Tag an enemy, then scan their code.';
+    : b ? 'Keep contact. The battle settles when both sides are ready.'
+    : 'Touch an enemy, then tap Battle and pick their name.';
   let battle = '';
   if (b) {
-    const all = [...b.sides.orange.players, ...b.sides.teal.players];
-    const readyCount = all.filter((p) => p.ready).length;
-    const iAmReady = all.find((p) => p.id === me.id)?.ready;
     battle = `<div class="card battle">
       <h2>⚔ Battle</h2>
       ${battleVersus(b, me.team, me.id)}
-      <p class="small">Holding hands? Teammates scan <b>${esc(b.sides[me.team].lead)}</b>'s code to join your side.</p>
-      <div ${st.paused ? 'hidden' : ''}>
-        <button class="${iAmReady ? 'plasma-line' : 'plasma'} big" data-act="ready">${iAmReady ? '✓ Ready · tap to undo' : 'Ready'}</button>
-        <p class="muted small center">The battle settles when all ${all.length} are ready (${readyCount}/${all.length}).</p>
-        <div class="spacer"></div>
-        <button class="plasma-line" data-act="onBase">∞ I'm touching my base</button>
-      </div>
+      <p class="small">Holding hands? Your teammates get a <b>Join ${esc(b.sides[me.team].lead)}'s battle</b> button.</p>
     </div>`;
   }
+  const bar = actionBar(st);
+  document.body.classList.toggle('has-bar', !!bar);
   app.innerHTML = `
     <div class="topbar"><span class="chip ${me.team}">${TEAM[me.team]}</span>${timerHtml(st)}</div>
     ${pausedBanner(st)}
@@ -569,14 +635,7 @@ function renderPlayerGame(app, st) {
       </div>
     </div>
     ${battle}
-    ${me.eliminated || st.paused ? '' : `<div class="row">
-      <button class="team big" data-act="scan">Scan</button>
-      <button class="ghost big" data-act="mycode">My code</button>
-    </div>
-    <div class="row" style="margin-top:10px">
-      ${!me.active && !b ? '<button class="plasma" data-act="atBase">Back at base</button>' : ''}
-      ${me.active && !b ? '<button class="ghost" data-act="raid">Raided enemy base</button>' : ''}
-    </div>`}
+    ${(st.joinable || []).length > 1 && !b && me.active ? `<div class="card"><p class="muted small">Other battles you can join:</p>${st.joinable.slice(1).map((j) => `<button class="small plasma-line" data-act="joinBattle" data-id="${j.battleId}" style="margin:4px 4px 0 0">🤝 ${esc(j.lead)} vs ${esc(j.vs)}</button>`).join('')}</div>` : ''}
     <h3>${TEAM[me.team]} team · ${fmt(st.teamTotal)}</h3>
     <div class="card"><ul class="list">${st.team.map((p) => playerRow(p, { points: true })).join('')}</ul></div>
     <h3>${TEAM[other(me.team)]} team</h3>
@@ -587,10 +646,28 @@ function renderPlayerGame(app, st) {
     ${pauseControls(st)}
     ${st.isHost ? `<h3>Host</h3>
       ${(st.hostBattles || []).length && !st.paused ? `<div class="card"><p class="muted small">Battles in progress. If one is stuck (a dead phone, someone wandered off), settle it.</p>
-        <ul class="list">${st.hostBattles.map((b) => `<li><span>${b.names.map(esc).join(' vs ')}</span><button class="small ghost" data-act="forceResolve" data-id="${b.id}">Settle now</button></li>`).join('')}</ul></div>` : ''}
-      <div class="row"><button class="ghost" data-act="print">Print codes</button><button class="danger" data-act="end">End game</button></div>` : ''}`;
+        <ul class="list">${st.hostBattles.map((x) => `<li><span>${x.names.map(esc).join(' vs ')}</span><button class="small ghost" data-act="forceResolve" data-id="${x.id}">Settle now</button></li>`).join('')}</ul></div>` : ''}
+      <div class="row"><button class="ghost" data-act="print">Print item codes</button><button class="danger" data-act="end">End game</button></div>` : ''}
+    ${bar}`;
   app.insertAdjacentHTML('beforeend', debugPanel(st));
   tickTimers();
+}
+
+// Battle: pick the enemy you just touched.
+function openBattlePicker() {
+  const st = S.state;
+  const row = (p) => {
+    const why = p.eliminated ? 'out' : p.inBattle ? 'in a battle' : !p.active ? 'inactive' : '';
+    return `<button class="pick ${why ? 'off' : ''}" ${why ? 'disabled' : ''} data-act="challenge" data-id="${p.id}">
+      <span>${esc(p.name)}</span>${why ? `<span class="why">${why}</span>` : '<span class="go">Battle ›</span>'}</button>`;
+  };
+  const list = [...st.enemies].sort((a, b) => (a.eliminated - b.eliminated) || (b.active - a.active) || a.name.localeCompare(b.name));
+  openModal(`
+    <h2>Who did you touch?</h2>
+    <p class="muted small">Tap their name. They confirm by readying up on their phone.</p>
+    <div class="picks">${list.map(row).join('')}</div>
+    <div class="spacer"></div>
+    <button class="ghost" data-act="closeModal">Cancel</button>`);
 }
 
 function renderHostGame(app, st) {
@@ -650,71 +727,130 @@ function openModal(html) {
 }
 function closeModal() { const m = $('#modal'); m.hidden = true; m.innerHTML = ''; }
 
-function openMyCode() {
-  const me = S.state.me;
-  openModal(`
-    <h2 class="center">${esc(me.name)}</h2>
-    <p class="center muted small">Show this to an enemy who tagged you, or to a teammate holding your hand.</p>
-    <div class="qr">${qrSvg(me.code)}</div>
-    <div class="code-text">${esc(me.code)}</div>
-    <div class="spacer"></div>
-    <button data-act="closeModal">Done</button>`);
+// ---------- team split: quick splits + a draggable slider ----------
+// The whole bar is the team's points. Each teammate owns a section; drag the
+// nodes between sections to move points from one player to the next.
+const SPLIT_STEP = 50;
+
+function quickSplit(kind, n, total, min, meIdx) {
+  const snap = (v) => Math.round(v / SPLIT_STEP) * SPLIT_STEP;
+  const evenly = (amount, k) => {
+    const base = Math.floor(amount / k / SPLIT_STEP) * SPLIT_STEP;
+    const out = Array(k).fill(base);
+    let left = amount - base * k;
+    for (let i = 0; left > 0; i = (i + 1) % k) { const add = Math.min(SPLIT_STEP, left); out[i] += add; left -= add; }
+    return out;
+  };
+  if (kind === 'even' || n === 1 || (kind === 'two' && n < 3)) return evenly(total, n);
+  const tanks = kind === 'one' ? [meIdx] : [meIdx, meIdx === 0 ? 1 : 0];
+  const tankShare = kind === 'one' ? 0.6 : 0.7;
+  const rest = n - tanks.length;
+  const restEach = Math.max(min, snap((total * (1 - tankShare)) / rest));
+  const tankTotal = total - restEach * rest;
+  const tankVals = evenly(tankTotal, tanks.length);
+  const vals = Array(n).fill(restEach);
+  tanks.forEach((idx, k) => { vals[idx] = tankVals[k]; });
+  return vals;
 }
 
 function openSplit() {
   const st = S.state;
   const team = st.team;
+  const total = st.rules.teamPoints, min = st.rules.minPoints;
+  const meIdx = Math.max(0, team.findIndex((p) => p.id === st.me.id));
+  let vals = team.map((p) => p.points);
+  if (vals.reduce((a, v) => a + v, 0) !== total) vals = quickSplit('even', team.length, total, min, meIdx);
+  const many = team.length > 1;
   openModal(`
     <h2>${TEAM[st.me.team]} team split</h2>
-    <p class="muted small">Must add up to exactly ${fmt(st.rules.teamPoints)}. Minimum ${st.rules.minPoints} each. Hidden from the other team.</p>
-    <form id="split-form">
-      ${team.map((p) => `<label>${esc(p.name)}</label><input type="number" inputmode="numeric" name="${p.id}" min="${st.rules.minPoints}" step="1" value="${p.points}">`).join('')}
-      <p class="center" style="margin-top:14px">Total: <b id="split-sum"></b></p>
-      <div class="row"><button type="button" class="ghost" data-act="evenSplit">Even split</button><button class="team">Save</button></div>
-    </form>
+    <p class="muted small">The bar is your team's ${fmt(total)} points. Drag the nodes to move points between neighbours. Minimum ${min} each. Hidden from the other team.</p>
+    <div class="dbg-row quick">
+      <button class="small ghost" data-act="quick" data-kind="even">Even</button>
+      <button class="small ghost" data-act="quick" data-kind="one" ${many ? '' : 'disabled'}>One tank (you)</button>
+      <button class="small ghost" data-act="quick" data-kind="two" ${team.length > 2 ? '' : 'disabled'}>Two tanks</button>
+    </div>
+    <div class="split-track" id="split-track"></div>
+    <ul class="list split-legend" id="split-legend"></ul>
     <div class="spacer"></div>
-    <button class="ghost" data-act="closeModal">Cancel</button>`);
-  const form = $('#split-form');
-  const update = () => {
-    const sum = [...form.querySelectorAll('input')].reduce((a, i) => a + (Number(i.value) || 0), 0);
-    const el = $('#split-sum');
-    el.textContent = fmt(sum) + ' / ' + fmt(st.rules.teamPoints);
-    el.style.color = sum === st.rules.teamPoints ? 'var(--plasma)' : 'var(--laser)';
+    <div class="row"><button class="ghost" data-act="closeModal">Cancel</button><button class="team" data-act="saveSplit">Save</button></div>`);
+
+  const track = $('#split-track');
+  const draw = () => {
+    let acc = 0;
+    const segs = vals.map((v, i) => {
+      const left = (acc / total) * 100, width = (v / total) * 100;
+      acc += v;
+      return `<div class="seg-part ${i % 2 ? 'alt' : ''} ${i === vals.length - 1 ? 'last' : ''}" style="left:${left}%;width:${width}%"><span>${esc(team[i].name)}</span></div>`;
+    }).join('');
+    acc = 0;
+    const knobs = vals.slice(0, -1).map((v, i) => {
+      acc += v;
+      return `<div class="knob" data-i="${i}" style="left:${(acc / total) * 100}%"><div class="grip"></div></div>`;
+    }).join('');
+    track.innerHTML = segs + knobs;
+    $('#split-legend').innerHTML = team.map((p, i) => `<li><span><span class="swatch ${i % 2 ? 'alt' : ''}"></span>${esc(p.name)}${p.id === st.me.id ? ' (you)' : ''}</span><span class="pts">${fmt(vals[i])}</span></li>`).join('');
   };
-  form.addEventListener('input', update);
-  form.addEventListener('submit', async (e) => {
+  // Dragging a node between player i and i+1.
+  let drag = null;
+  track.addEventListener('pointerdown', (e) => {
+    const k = e.target.closest('.knob');
+    if (!k) return;
     e.preventDefault();
-    const allocation = Object.fromEntries([...form.querySelectorAll('input')].map((i) => [i.name, Number(i.value)]));
-    if (await act('setAllocation', { allocation })) closeModal();
+    drag = { i: Number(k.dataset.i) };
+    try { k.setPointerCapture(e.pointerId); } catch {}
+    k.classList.add('active');
   });
-  update();
+  track.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    const r = track.getBoundingClientRect();
+    const i = drag.i;
+    const before = vals.slice(0, i).reduce((a, v) => a + v, 0);
+    const pair = vals[i] + vals[i + 1];
+    let pos = ((e.clientX - r.left) / r.width) * total - before;
+    pos = Math.round(pos / SPLIT_STEP) * SPLIT_STEP;
+    pos = Math.max(min, Math.min(pair - min, pos));
+    if (pos !== vals[i]) { vals[i] = pos; vals[i + 1] = pair - pos; draw(); track.querySelector(`.knob[data-i="${i}"]`)?.classList.add('active'); }
+  });
+  const end = () => { drag = null; track.querySelectorAll('.knob.active').forEach((k) => k.classList.remove('active')); };
+  track.addEventListener('pointerup', end);
+  track.addEventListener('pointercancel', end);
+  S.splitApi = {
+    quick: (kind) => { vals = quickSplit(kind, team.length, total, min, meIdx); draw(); },
+    save: async () => {
+      const allocation = Object.fromEntries(team.map((p, i) => [p.id, vals[i]]));
+      if (await act('setAllocation', { allocation })) closeModal();
+    },
+  };
+  draw();
 }
 
-function evenSplit() {
-  const inputs = [...document.querySelectorAll('#split-form input')];
-  const total = S.state.rules.teamPoints;
-  const base = Math.floor(total / inputs.length);
-  inputs.forEach((i, idx) => { i.value = base + (idx < total - base * inputs.length ? 1 : 0); });
-  $('#split-form').dispatchEvent(new Event('input'));
+function openHowTo() {
+  const r = S.state.rules;
+  openModal(`
+    <h2>How to play</h2>
+    <div class="howto">
+      <p><b>Goal.</b> Have the most points when time runs out, or eliminate the whole other team.</p>
+      <p><b>Points.</b> Each team splits ${fmt(r.teamPoints)} points between its players (minimum ${r.minPoints} each). You can see your team's points, both team totals, but never an enemy's own points.</p>
+      <p><b>Battle.</b> Touch an enemy, tap <b>Battle</b> and pick their name. Teammates holding hands tap <b>Join</b> to add their points. The first player on each side taps <b>Ready</b>. The side with more points takes 500, split among them; the losers lose 500, split. Tie: nothing changes. Hit 0 or below and you're eliminated.</p>
+      <p><b>After a battle</b> everyone in it is inactive: you can't battle, raid or collect items, and your points are frozen. Run back, touch your base, tap <b>Back at base</b>.</p>
+      <p><b>Raid.</b> Touch the enemy base and tap <b>Raided enemy base</b>: +10,000. Again after 30 seconds.</p>
+      <p><b>Defend.</b> If you get into a battle while touching your own base, tap <b>I'm touching my base</b>: you win instantly and take 10,000.</p>
+      <p><b>Items.</b> Six hidden QR codes worth 500 to 3,000. Tap <b>Scan item</b>. First come, first served.</p>
+      <p><b>Honour system.</b> The app trusts you. Play fair.</p>
+    </div>
+    <button data-act="closeModal">Got it</button>`);
 }
 
 function openPrint() {
   const h = S.state.host;
-  const card = (title, code, cls = '') => `<div class="print-card ${cls}"><div class="t">${title}</div><div class="qrbox">${qrSvg(code)}</div><div class="c">${esc(code)}</div></div>`;
+  const card = (title, code) => `<div class="print-card"><div class="t">${title}</div><div class="qrbox">${qrSvg(code)}</div><div class="c">${esc(code)}</div></div>`;
   openModal(`
     <div class="no-print">
-      <h2>Printable codes</h2>
-      <p class="muted small">Print this page. The six item codes are permanent, so print them once and reuse them in every game. Player badges change each game. Badges let players wear their code instead of holding up a phone.</p>
+      <h2>Item codes</h2>
+      <p class="muted small">These six codes are permanent: print them once and reuse them in every game. Cut them out and hide them around the play area.</p>
       <div class="row"><button data-act="doPrint">Print</button><button class="ghost" data-act="closeModal">Close</button></div>
     </div>
-    <div class="print-section">
-      <h3>Items</h3>
-      <div class="print-grid">${h.items.map((i) => card(club() + ' ' + fmt(i.value), i.code)).join('')}</div>
-    </div>
-    <div>
-      <h3>Player badges</h3>
-      <div class="print-grid">${h.badges.map((p) => card(esc(p.name) + ' · ' + TEAM[p.team], p.code)).join('') || '<p class="muted">No players yet.</p>'}</div>
-    </div>`);
+    <div class="print-grid">${h.items.map((i) => card(club() + ' ' + fmt(i.value), i.code)).join('')}</div>`);
 }
 
 // ---------- scanner ----------
@@ -723,9 +859,9 @@ function openScanner() {
   const ov = $('#scanner');
   ov.hidden = false;
   ov.innerHTML = `<div class="sheet">
-    <h2>Scan</h2>
+    <h2>Scan item</h2>
     <div id="reader"></div>
-    <p class="muted small">Point at an enemy's code, a teammate in a battle, or an item.</p>
+    <p class="muted small">Point at an item's code.</p>
     <form id="manual" class="row"><input id="manual-code" placeholder="Or type a code" autocapitalize="characters" autocomplete="off"><button style="flex:0 0 auto;width:auto">Go</button></form>
     <div class="spacer"></div>
     <button class="ghost" data-act="closeScan">Cancel</button>
@@ -978,10 +1114,20 @@ const handlers = {
   tab: (el) => { S.homeTab = el.dataset.tab; render(); },
   pickTeam: (el) => { if (el.dataset.team !== S.state.me.team) act('setTeam', { team: el.dataset.team }); },
   split: openSplit,
-  evenSplit,
+  howto: openHowTo,
+  install: async () => { const p = S.installPrompt; if (!p) return; S.installPrompt = null; p.prompt(); try { await p.userChoice; } catch {} render(); },
+  share: async () => {
+    const url = joinUrl(S.state.game);
+    try {
+      if (navigator.share) await navigator.share({ title: 'King of Clubs', text: `Join my King of Clubs game: ${S.state.game}`, url });
+      else { await navigator.clipboard.writeText(url); toast('Invite link copied.', 'info'); }
+    } catch {}
+  },
   start: () => act('start'),
   print: openPrint,
   doPrint: () => window.print(),
+  quick: (el) => S.splitApi?.quick(el.dataset.kind),
+  saveSplit: () => S.splitApi?.save(),
   kick: (el) => { if (confirm('Remove this player?')) act('kick', { playerId: el.dataset.id }); },
   leave: async () => {
     if (S.state && S.state.phase !== 'over' && !confirm('Leave this game?')) return;
@@ -993,8 +1139,10 @@ const handlers = {
     render();
   },
   scan: openScanner,
+  battle: openBattlePicker,
+  challenge: async (el) => { closeModal(); await act('challenge', { playerId: el.dataset.id }); },
+  joinBattle: (el) => act('joinBattle', { battleId: el.dataset.id }),
   closeScan: closeScanner,
-  mycode: openMyCode,
   closeModal,
   ready: () => act('ready'),
   forceResolve: (el) => act('forceResolve', { battleId: el.dataset.id }),
@@ -1054,4 +1202,5 @@ document.addEventListener('visibilitychange', keepAwake);
 // Phones suspend audio when the screen locks or you switch apps; wake it on return.
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Sound.ctx && Sound.ctx.state !== 'running') Sound.ctx.resume().catch(() => {}); });
 
+checkServer();
 connect();

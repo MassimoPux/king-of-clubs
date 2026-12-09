@@ -5,20 +5,20 @@ A real-life team tag game inspired by the King of Clubs game in *Alice in Border
 ## How to play
 
 **Setup**
-- The host creates a game and shares the 4-digit code. Everyone joins at the site on their phone with the code and their name, then picks Orange or Teal in the lobby.
-- Each team splits **10,000 points** among its players however it likes, with a minimum of **100** each. The other team can't see your split.
-- Pick a spot for each team's base (a tree, a pole, a bench).
-- The host prints the codes (**Print codes** in the lobby). Hide the six item codes around the play area. Player badges are optional but make tagging faster.
-- The host sets the timer (default 30 minutes) and presses **Start**.
+- The host taps **Host**, enters their name, and gets a 4-digit code plus an invite QR code. Friends scan it with their phone camera (or tap **Share invite link**) and only need to type their name.
+- In the lobby, everyone picks **Orange** or **Teal**. **How to play** explains the rules on one page.
+- Each team splits **10,000 points** between its players (minimum **100** each). In **Edit team split**, drag the nodes on the bar to move points between neighbours, or use **Even**, **One tank** (you get 60%) or **Two tanks**. The other team can't see your split.
+- The host prints the six item codes once (they never change) and hides them, sets the timer (default 30 minutes) and presses **Start**.
+- Tip: add the site to your home screen (Share → Add to Home Screen on iPhone, or **Install as an app** on Android) to play full-screen.
 
 **Battles**
-- Tag an enemy, then **Scan** their code. A battle opens on both phones, showing who started it, who's holding hands on each side, each side's point total, and who is ready.
-- **Holding hands:** teammates who are holding hands scan the code of the teammate already in the battle to join their side.
-- Everyone involved taps **Ready** (tap again to undo). When the last person is ready, the battle settles and every phone in it plays the result animation.
+- Touch an enemy, tap **⚔ Battle** and pick their name. The battle opens on both phones, showing who's on each side, who's holding hands, and each side's total.
+- **Holding hands:** teammates of anyone in an open battle get a **🤝 Join …'s battle** button. One tap adds their points to that side.
+- The **first player on each side** taps **Ready** for the whole side. When both sides are ready, the battle settles and everyone in it gets the result animation.
 - The side with more points takes **500**, split evenly across the winners and taken evenly from the losers. **In a tie, nothing happens.**
-- Anyone left at **0 or below is eliminated**.
-- Everyone in a battle becomes **inactive**, win or lose.
+- Anyone left at **0 or below is eliminated**. Everyone in a battle becomes **inactive**, win or lose.
 - If a battle gets stuck (a dead phone, someone wanders off), the host can tap **Settle now** on it from their Host section.
+- The main buttons sit in a bar at the bottom of the screen, within thumb reach.
 
 **Bases (honour system)**
 - After a battle you're inactive. Run back, touch your base, and tap **Back at base** to reactivate.
@@ -27,6 +27,7 @@ A real-life team tag game inspired by the King of Clubs game in *Alice in Border
 
 **Items**
 - There are six one-use items worth 500, 1,000, 1,500, 2,000, 2,500 and 3,000 points. The first person to scan one gets its points.
+- Tap **Scan item** to scan one.
 - Item codes are **permanent**: the same printed cards work in every game, so you only print them once. Each game tracks which items have been found separately.
 
 **Winning**
@@ -60,7 +61,7 @@ Phone cameras only work on **HTTPS** sites, so for real games host it online.
 1. Push this repo to GitHub.
 2. On Render, choose **New → Web Service** and pick the repo.
 3. Set the Build Command to `npm install` (nothing actually installs) and the Start Command to `npm start`. The free tier is fine.
-4. Share the `https://…onrender.com` URL. A free Render service sleeps when it isn't being used, so open the site a minute before you play.
+4. Share the `https://…onrender.com` URL. A free Render service sleeps when it isn't being used. If someone opens the game while it's asleep, the app shows "Waking up the server…" and loads once it's up (usually under a minute). Open it a minute before you play.
 
 Game state is kept in memory. If you redeploy during a game, that game is lost.
 
