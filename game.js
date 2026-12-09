@@ -466,11 +466,12 @@ class Game {
     }
     me.lastBaseClaim = now;
     me.points += RULES.baseBonus;
+    me.active = false; // raiding uses you up: back to your own base before anything else
     this.record(`${me.name} touched the ${TEAM_NAMES[team]} base (+${fmt(RULES.baseBonus)}).`);
     for (const p of this.teamPlayers(team)) {
       if (!p.eliminated) this.notify(p, `${me.name} touched your base!`, 'alert');
     }
-    return `+${fmt(RULES.baseBonus)} for touching the enemy base!`;
+    return `+${fmt(RULES.baseBonus)} for touching the enemy base! You're inactive until you get back to your base.`;
   }
 
   scanItem(me, item) {

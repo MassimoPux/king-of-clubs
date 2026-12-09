@@ -22,7 +22,7 @@ A real-life team tag game inspired by the King of Clubs game in *Alice in Border
 
 **Bases (honour system)**
 - After a battle you're inactive. Run back, touch your base, and tap **Back at base** to reactivate.
-- Touch the **enemy** base and tap **Raided enemy base** for **+10,000** new points. You can do it again after 30 seconds.
+- Touch the **enemy** base and tap **Raided enemy base** for **+10,000** new points. You then become **inactive** until you're back at your own base and tap **Back at base**. You can raid again after 30 seconds.
 - **Guarding:** if you get into a battle while touching your own base, tap **I'm touching my base** before everyone is ready. You win instantly and take **10,000**, split across the enemies in that battle.
 
 **Items**

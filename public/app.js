@@ -833,7 +833,7 @@ function openHowTo() {
       <p><b>Points.</b> Each team splits ${fmt(r.teamPoints)} points between its players (minimum ${r.minPoints} each). You can see your team's points, both team totals, but never an enemy's own points.</p>
       <p><b>Battle.</b> Touch an enemy, tap <b>Battle</b> and pick their name. Teammates holding hands tap <b>Join</b> to add their points. The first player on each side taps <b>Ready</b>. The side with more points takes 500, split among them; the losers lose 500, split. Tie: nothing changes. Hit 0 or below and you're eliminated.</p>
       <p><b>After a battle</b> everyone in it is inactive: you can't battle, raid or collect items, and your points are frozen. Run back, touch your base, tap <b>Back at base</b>.</p>
-      <p><b>Raid.</b> Touch the enemy base and tap <b>Raided enemy base</b>: +10,000. Again after 30 seconds.</p>
+      <p><b>Raid.</b> Touch the enemy base and tap <b>Raided enemy base</b>: +10,000, and you become inactive until you're back at your own base.</p>
       <p><b>Defend.</b> If you get into a battle while touching your own base, tap <b>I'm touching my base</b>: you win instantly and take 10,000.</p>
       <p><b>Items.</b> Six hidden QR codes worth 500 to 3,000. Tap <b>Scan item</b>. First come, first served.</p>
       <p><b>Honour system.</b> The app trusts you. Play fair.</p>
@@ -1156,7 +1156,7 @@ const handlers = {
     act('adjust', { playerId: el.dataset.id, delta: Number(v) || 0, reactivate: true });
   },
   atBase: () => act('atBase'),
-  raid: () => { if (confirm('Did you just touch the enemy base? (+10,000)')) act('raid'); },
+  raid: () => { if (confirm("Did you just touch the enemy base? You'll get +10,000 and become inactive until you're back at your base.")) act('raid'); },
   pause: () => act('pause'),
   resume: () => act('resume'),
   requestPause: () => act('requestPause'),

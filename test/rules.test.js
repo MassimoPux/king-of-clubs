@@ -135,6 +135,10 @@ test('raiding the enemy base gives 10,000 new points, with a 30-second cooldown'
   g.handle(s.A, { type: 'raid' }, 2000);
   assert.strictEqual(P(g, 'A').points, 20000);
   assert.strictEqual(P(g, 'B').points, 10000);
+  assert.strictEqual(P(g, 'A').active, false, 'raiding makes you inactive');
+  assert.throws(() => g.handle(s.A, { type: 'raid' }, 2500), /inactive/);
+  assert.throws(() => g.handle(s.A, { type: 'challenge', playerId: pid(g, 'B') }, 2500), /inactive/);
+  g.handle(s.A, { type: 'atBase' }, 3000);
   assert.throws(() => g.handle(s.A, { type: 'raid' }, 20000), /Wait/);
   g.handle(s.A, { type: 'raid' }, 2000 + RULES.baseClaimCooldownMs);
   assert.strictEqual(P(g, 'A').points, 30000);
