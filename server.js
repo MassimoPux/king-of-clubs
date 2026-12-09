@@ -134,10 +134,13 @@ function serveStatic(req, res, pathname) {
 }
 
 const server = http.createServer(async (req, res) => {
+  // Marks responses as really coming from the game, not from Render's
+  // "service waking up" page that sits in front of a sleeping free server.
+  res.setHeader('X-KOC', '1');
   const url = new URL(req.url, 'http://x');
   try {
     if (url.pathname.startsWith('/api/')) return await api(req, res, url.pathname, url.searchParams);
-    if (url.pathname === '/healthz') return send(res, 200, { ok: true, games: games.size });
+    if (url.pathname === '/healthz') return send(res, 200, { ok: true, app: 'king-of-clubs', games: games.size });
     serveStatic(req, res, url.pathname);
   } catch (err) {
     if (err instanceof GameError) return send(res, 400, { error: err.message });

@@ -61,7 +61,7 @@ Phone cameras only work on **HTTPS** sites, so for real games host it online.
 1. Push this repo to GitHub.
 2. On Render, choose **New → Web Service** and pick the repo.
 3. Set the Build Command to `npm install` (nothing actually installs) and the Start Command to `npm start`. The free tier is fine.
-4. Share the `https://…onrender.com` URL. A free Render service sleeps when it isn't being used. If someone opens the game while it's asleep, the app shows "Waking up the server…" and loads once it's up (usually under a minute). Open it a minute before you play.
+4. Share the `https://…onrender.com` URL. A free Render service sleeps when it isn't being used. After a phone has opened the game once, opening it while the server is asleep shows the game's own "Waking up the server…" screen instead of Render's page, and the game loads by itself once the server is up (about a minute). The very first visit on a new phone still shows Render's page. While anyone is in a game, the app checks in every few minutes so a quiet lobby doesn't let the server fall asleep. Open the site a minute before you play.
 
 Game state is kept in memory. If you redeploy during a game, that game is lost.
 

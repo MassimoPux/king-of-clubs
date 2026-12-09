@@ -455,7 +455,10 @@ if ('serviceWorker' in navigator) window.addEventListener('load', () => navigato
 // Free servers fall asleep when nobody's playing. If it doesn't answer, say so and wait.
 async function checkServer() {
   const ping = () => Promise.race([
-    fetch('/healthz', { cache: 'no-store' }).then((r) => r.ok),
+    // Render's waking page also answers, so check it's really our server.
+    fetch('/healthz', { cache: 'no-store' })
+      .then((r) => (r.ok && r.headers.get('X-KOC') === '1' ? r.json() : null))
+      .then((j) => !!(j && j.app === 'king-of-clubs')),
     new Promise((resolve) => setTimeout(() => resolve(false), 4000)),
   ]).catch(() => false);
   if (await ping()) return;
@@ -470,6 +473,10 @@ async function checkServer() {
   };
   loop();
 }
+
+// While you're in a game, a light check-in every few minutes stops the free server
+// from dozing off during a quiet lobby (it sleeps after 15 minutes without requests).
+setInterval(() => { if (S.sess && !document.hidden) fetch('/healthz', { cache: 'no-store' }).catch(() => {}); }, 4 * 60 * 1000);
 
 const joinUrl = (code) => `${location.origin}/join/${code}`;
 
